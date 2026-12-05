@@ -11,14 +11,14 @@ use App\Models\School;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Models\User;
-use Database\Seeders\AlbredaSeeder;
+use Database\Seeders\GovernmentSchoolSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
  * The "by month" term-marks grid and the result sheet / analysis / histogram it
- * produces, exercised against the seeded Albreda Grade 6A.
+ * produces, exercised against the seeded example government school's Grade 6A.
  */
 class TermResultTest extends TestCase
 {
@@ -32,10 +32,10 @@ class TermResultTest extends TestCase
     public function setUp(): void
     {
         parent::setUp();
-        $this->seed(AlbredaSeeder::class);
-        $this->school = School::where('name', 'Albreda Lower Basic School')->firstOrFail();
+        $this->seed(GovernmentSchoolSeeder::class);
+        $this->school = School::where('name', 'Example Lower Basic School')->firstOrFail();
         $this->offering = Offering::where('name', 'A')->whereHas('grade', fn ($q) => $q->where('name', 'Grade 6'))->firstOrFail();
-        $this->head = User::where('first_name', 'Mr')->where('last_name', 'Badjie')->firstOrFail();
+        $this->head = User::where('first_name', 'Mr')->where('last_name', 'Jaiteh')->firstOrFail();
         $this->term2 = Term::where('name', 'Term 2')->firstOrFail();
     }
 
@@ -159,7 +159,7 @@ class TermResultTest extends TestCase
             ->assertSee('Result sheet')
             ->assertSee('Analysis')
             ->assertSee('Histogram')
-            ->assertSee('Kumba'); // top pupil, in the result sheet tab
+            ->assertSee('Ndey'); // top pupil, in the result sheet tab
     }
 
     #[Test]

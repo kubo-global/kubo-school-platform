@@ -249,7 +249,7 @@ class DemoModeTest extends TestCase
     #[Test]
     public function the_doors_show_the_screens_behind_them_from_the_schools_own_data(): void
     {
-        $this->seed(\Database\Seeders\AlbredaSeeder::class);
+        $this->seed(\Database\Seeders\GovernmentSchoolSeeder::class);
         $this->demo();
 
         // The class shown is the one the demo's Teacher steps into.
@@ -262,7 +262,7 @@ class DemoModeTest extends TestCase
         // The seeded class has marks. Its results sheet as the Results page
         // itself ranks it is what the staff door has to show.
         $latest = \App\Models\Assessment::where('offering_id', $class->id)->orderByDesc('date')->firstOrFail();
-        $head = \App\Models\User::where('first_name', 'Mr')->where('last_name', 'Badjie')->firstOrFail();
+        $head = \App\Models\User::where('first_name', 'Mr')->where('last_name', 'Jaiteh')->firstOrFail();
         $rows = $this->actingAs($head)->get(route('term-grid.report', [
             'offering' => $class, 'term' => $latest->term_id, 'month' => $latest->date->format('Y-m'),
         ]))->assertOk()->viewData('rows');

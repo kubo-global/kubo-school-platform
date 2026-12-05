@@ -20,35 +20,36 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 /**
- * Albreda Lower Basic School — demo data for the monthly-marks grid + result
- * sheet / analysis / histogram feature.
+ * An example government lower basic school, for the monthly-marks grid and the
+ * result sheet / analysis / histogram tests.
  *
- *   php artisan db:seed --class=AlbredaSeeder   (run on a fresh database)
+ *   php artisan db:seed --class=GovernmentSchoolSeeder   (run on a fresh database)
  *
  * Two classes, on purpose different subject sets so the reports prove they
  * follow each grade's own subjects:
- *  - Grade 6A: English, Mathematics, Science, S.E.S. — exactly the paper sheet
- *    (End of Term 2 exam, 2025/2026; scores transcribed from a photo, verify).
- *  - Grade 3A: English, Mathematics, Integrated Studies — as grades 1-4 run it
+ *  - Grade 6A: English, Mathematics, Science, S.E.S. (End of Term 2 exam).
+ *  - Grade 3A: English, Mathematics, Integrated Studies, as grades 1-4 run it
  *    (no separate Science / S.E.S.).
  *
- * Albreda uses the WAEC A1–F9 grade key (not KUBO's default 1/4/5/6/8/9).
+ * The school, staff and pupils are invented. See README.md in this folder:
+ * never copy a real school's pupils or staff into a seeder.
+ *
+ * It uses the WAEC A1-F9 grade key (not KUBO's default 1/4/5/6/8/9).
  */
-class AlbredaSeeder extends Seeder
+class GovernmentSchoolSeeder extends Seeder
 {
     private AssessmentType $testType;
     private AssessmentType $examType;
 
-    /** School name — overridden by subclasses (e.g. Bakoteh) that reuse this data. */
     protected function schoolName(): string
     {
-        return 'Albreda Lower Basic School';
+        return 'Example Lower Basic School';
     }
 
     /** Staff login password for this demo school. */
     protected function password(): string
     {
-        return 'albreda';
+        return 'example';
     }
 
     /** One-page term-card layout: 'albreda' (WAEC card) or 'default'. */
@@ -77,11 +78,10 @@ class AlbredaSeeder extends Seeder
         $this->testType = AssessmentType::firstOrCreate(['school_id' => $school->id, 'name' => 'Test'], ['weight' => 0.25, 'display_order' => 1]);
         $this->examType = AssessmentType::firstOrCreate(['school_id' => $school->id, 'name' => 'Exam'], ['weight' => 0.75, 'display_order' => 2]);
 
-        // Albreda is a government school: the Health module is not used, so ship it
-        // off. Subclasses that do demo Health (e.g. the Bakoteh workshop) opt in.
+        // A government school: the Health module is not used, so ship it off.
         $modules = collect(config('modules'))
             ->filter(fn ($d) => $d['default_enabled'] ?? true)
-            ->keys()->reject(fn ($k) => $k === 'health' && ! $this->healthModuleEnabled())->values()->all();
+            ->keys()->reject(fn ($k) => $k === 'health')->values()->all();
         $school->configs()->updateOrCreate(['key' => \App\Models\SchoolConfig::ENABLED_MODULES], ['value' => $modules]);
 
         // Per-school report format: which one-page card layout, and term-card vs report-book.
@@ -100,7 +100,7 @@ class AlbredaSeeder extends Seeder
             ['start' => '2025-09-01', 'end' => '2026-08-31'],
         );
 
-        // Public-school calendar (confirmed by Albreda teachers): Term 1 Oct-Dec,
+        // Public-school calendar: Term 1 Oct-Dec,
         // Term 2 Jan-Apr, Term 3 May-Jul. The last month of each term is the exam.
         $termDefs = [['Term 1', '2025-10-01', '2025-12-20'], ['Term 2', '2026-01-05', '2026-04-30'], ['Term 3', '2026-05-01', '2026-07-25']];
         $terms = [];
@@ -110,24 +110,11 @@ class AlbredaSeeder extends Seeder
 
         $offerings = $this->seedClasses($school, $year, $terms);
         $this->seedStaff($school, $offerings);
-        $this->afterSeed($school, $offerings);
 
         $this->command?->info($this->schoolName().' seeded.');
     }
 
-    /** Whether to keep the Health module on for this school (default: government schools ship it off). */
-    protected function healthModuleEnabled(): bool
-    {
-        return false;
-    }
-
-    /** Hook for subclasses to seed extra data once the school, classes and staff exist. */
-    protected function afterSeed(School $school, array $offerings): void
-    {
-        // no-op by default
-    }
-
-    /** Grade-key bands: [label, min, max, interpretation]. Albreda uses WAEC A1-F9. */
+    /** Grade-key bands: [label, min, max, interpretation]: WAEC A1-F9. */
     protected function gradeKeyBands(): array
     {
         return [
@@ -140,7 +127,7 @@ class AlbredaSeeder extends Seeder
     /** Head last name, and one principal-teacher last name per class. */
     protected function headLastName(): string
     {
-        return 'Badjie';
+        return 'Jaiteh';
     }
 
     protected function teacherLastNames(): array
@@ -153,21 +140,21 @@ class AlbredaSeeder extends Seeder
     {
         // Grade 6A roster: [first, last, gender, English, Maths, Science, S.E.S.]. null = absent.
         $grade6 = [
-            ['Kumba', 'Jaw', 'F', 92, 78, 82, 85], ['Malang', 'Saidy', 'M', 85, 88, 77, 85],
-            ['Fatou', 'Taber', 'F', 78, 78, 80, 71], ['Isatou', 'Janneh', 'F', 85, 68, 67, 72],
-            ['Fatou', 'Ndong', 'F', 90, 48, 69, 84], ['Fatou', 'Traore', 'F', 85, 43, 72, 71],
-            ['Alieu', 'Sowe', 'M', 60, 65, 81, 55], ['Salla', 'Njie', 'F', 88, 60, 65, 55],
-            ['Mariama', 'Dampha', 'F', 65, 53, 40, 75], ['Aminata', 'Sarko', 'F', 70, 60, 45, 55],
-            ['Ebrima', 'A Chan', 'M', 73, 53, 73, 58], ['Abdoulie', 'Sanyang', 'M', 60, 44, 46, 50],
-            ['Sally', 'Baye', 'F', 50, 40, 50, 45], ['Isatou', 'Mbaye', 'F', 70, 65, 54, 45],
-            ['Pierre', 'Mendy', 'M', 50, 42, 46, 55], ['Adama', 'Bah', 'M', 50, 73, 25, 50],
-            ['Fatoumatta', 'Chan', 'F', 45, 44, 55, 35], ['Ebrima', 'Sowe', 'M', 60, 50, 35, 35],
-            ['Fama', 'Nyass', 'F', 50, 35, 50, 50], ['Fatou', 'Jallow', 'F', 20, 63, 49, 30],
-            ['Amadou', 'Jallow', 'M', 30, 33, 54, 35], ['Abdou', 'Ndoye', 'M', 45, 23, 48, 35],
-            ['Papa', 'Dumbuya', 'M', 35, 13, 65, 35], ['Naffie', 'Jobe', 'F', 43, 10, 43, 50],
-            ['Abdoulie', 'Bah', 'M', 10, 35, 50, 45], ['Omar', 'Gai', 'M', 35, 10, 40, 35],
-            ['Mustapha', 'Njie', 'M', 20, 68, 15, 30], ['Cherno', 'Njie', 'M', 40, 15, 68, 10],
-            ['Kebba', 'Saidy', 'M', 45, 20, 50, 25], ['Mamadi', 'Janko', 'M', 40, 35, null, 23], // absent for Science
+            ['Ndey', 'Kujabi', 'F', 92, 78, 82, 85], ['Lamin', 'Bayo', 'M', 85, 88, 77, 85],
+            ['Haddy', 'Jatta', 'F', 78, 78, 80, 71], ['Mariama', 'Sarr', 'F', 85, 68, 67, 72],
+            ['Awa', 'Nyang', 'F', 90, 48, 69, 84], ['Binta', 'Susso', 'F', 85, 43, 72, 71],
+            ['Modou', 'Danso', 'M', 60, 65, 81, 55], ['Rohey', 'Dibba', 'F', 88, 60, 65, 55],
+            ['Fanta', 'Krubally', 'F', 65, 53, 40, 75], ['Jainaba', 'Marong', 'F', 70, 60, 45, 55],
+            ['Ousman', 'Sidibeh', 'M', 73, 53, 73, 58], ['Bakary', 'Jobarteh', 'M', 60, 44, 46, 50],
+            ['Neneh', 'Bajinka', 'F', 50, 40, 50, 45], ['Ramatoulie', 'Gassama', 'F', 70, 65, 54, 45],
+            ['Musa', 'Saho', 'M', 50, 42, 46, 55], ['Alhagie', 'Jagne', 'M', 50, 73, 25, 50],
+            ['Kaddy', 'Sambou', 'F', 45, 44, 55, 35], ['Yusupha', 'Faye', 'M', 60, 50, 35, 35],
+            ['Satou', 'Bittaye', 'F', 50, 35, 50, 50], ['Oumie', 'Kanteh', 'F', 20, 63, 49, 30],
+            ['Saikou', 'Dabo', 'M', 30, 33, 54, 35], ['Momodou', 'Senghore', 'M', 45, 23, 48, 35],
+            ['Babucarr', 'Keita', 'M', 35, 13, 65, 35], ['Isha', 'Tamba', 'F', 43, 10, 43, 50],
+            ['Foday', 'Gibba', 'M', 10, 35, 50, 45], ['Sheriff', 'Jassey', 'M', 35, 10, 40, 35],
+            ['Buba', 'Minteh', 'M', 20, 68, 15, 30], ['Dawda', 'Sisawo', 'M', 40, 15, 68, 10],
+            ['Ebou', 'Fadera', 'M', 45, 20, 50, 25], ['Kawsu', 'Jarra', 'M', 40, 35, null, 23], // absent for Science
         ];
 
         // Grade 3A roster: [first, last, gender, English, Maths, Integrated Studies].
