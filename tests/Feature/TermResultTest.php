@@ -35,7 +35,7 @@ class TermResultTest extends TestCase
         $this->seed(AlbredaSeeder::class);
         $this->school = School::where('name', 'Albreda Lower Basic School')->firstOrFail();
         $this->offering = Offering::where('name', 'A')->whereHas('grade', fn ($q) => $q->where('name', 'Grade 6'))->firstOrFail();
-        $this->head = User::where('first_name', 'Mr')->where('last_name', 'Badjie')->firstOrFail();
+        $this->head = User::where('first_name', 'Mr')->where('last_name', 'Jaiteh')->firstOrFail();
         $this->term2 = Term::where('name', 'Term 2')->firstOrFail();
     }
 
@@ -159,7 +159,7 @@ class TermResultTest extends TestCase
             ->assertSee('Result sheet')
             ->assertSee('Analysis')
             ->assertSee('Histogram')
-            ->assertSee('Kumba'); // top pupil, in the result sheet tab
+            ->assertSee('Ndey'); // top pupil, in the result sheet tab
     }
 
     #[Test]

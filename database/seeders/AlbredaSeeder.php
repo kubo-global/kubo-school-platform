@@ -27,8 +27,8 @@ use Spatie\Permission\Models\Role;
  *
  * Two classes, on purpose different subject sets so the reports prove they
  * follow each grade's own subjects:
- *  - Grade 6A: English, Mathematics, Science, S.E.S. — exactly the paper sheet
- *    (End of Term 2 exam, 2025/2026; scores transcribed from a photo, verify).
+ *  - Grade 6A: English, Mathematics, Science, S.E.S., the subjects of the school's
+ *    paper result sheet (End of Term 2 exam). Pupil names are invented.
  *  - Grade 3A: English, Mathematics, Integrated Studies — as grades 1-4 run it
  *    (no separate Science / S.E.S.).
  *
@@ -140,7 +140,7 @@ class AlbredaSeeder extends Seeder
     /** Head last name, and one principal-teacher last name per class. */
     protected function headLastName(): string
     {
-        return 'Badjie';
+        return 'Jaiteh';
     }
 
     protected function teacherLastNames(): array
@@ -153,21 +153,21 @@ class AlbredaSeeder extends Seeder
     {
         // Grade 6A roster: [first, last, gender, English, Maths, Science, S.E.S.]. null = absent.
         $grade6 = [
-            ['Kumba', 'Jaw', 'F', 92, 78, 82, 85], ['Malang', 'Saidy', 'M', 85, 88, 77, 85],
-            ['Fatou', 'Taber', 'F', 78, 78, 80, 71], ['Isatou', 'Janneh', 'F', 85, 68, 67, 72],
-            ['Fatou', 'Ndong', 'F', 90, 48, 69, 84], ['Fatou', 'Traore', 'F', 85, 43, 72, 71],
-            ['Alieu', 'Sowe', 'M', 60, 65, 81, 55], ['Salla', 'Njie', 'F', 88, 60, 65, 55],
-            ['Mariama', 'Dampha', 'F', 65, 53, 40, 75], ['Aminata', 'Sarko', 'F', 70, 60, 45, 55],
-            ['Ebrima', 'A Chan', 'M', 73, 53, 73, 58], ['Abdoulie', 'Sanyang', 'M', 60, 44, 46, 50],
-            ['Sally', 'Baye', 'F', 50, 40, 50, 45], ['Isatou', 'Mbaye', 'F', 70, 65, 54, 45],
-            ['Pierre', 'Mendy', 'M', 50, 42, 46, 55], ['Adama', 'Bah', 'M', 50, 73, 25, 50],
-            ['Fatoumatta', 'Chan', 'F', 45, 44, 55, 35], ['Ebrima', 'Sowe', 'M', 60, 50, 35, 35],
-            ['Fama', 'Nyass', 'F', 50, 35, 50, 50], ['Fatou', 'Jallow', 'F', 20, 63, 49, 30],
-            ['Amadou', 'Jallow', 'M', 30, 33, 54, 35], ['Abdou', 'Ndoye', 'M', 45, 23, 48, 35],
-            ['Papa', 'Dumbuya', 'M', 35, 13, 65, 35], ['Naffie', 'Jobe', 'F', 43, 10, 43, 50],
-            ['Abdoulie', 'Bah', 'M', 10, 35, 50, 45], ['Omar', 'Gai', 'M', 35, 10, 40, 35],
-            ['Mustapha', 'Njie', 'M', 20, 68, 15, 30], ['Cherno', 'Njie', 'M', 40, 15, 68, 10],
-            ['Kebba', 'Saidy', 'M', 45, 20, 50, 25], ['Mamadi', 'Janko', 'M', 40, 35, null, 23], // absent for Science
+            ['Ndey', 'Kujabi', 'F', 92, 78, 82, 85], ['Lamin', 'Bayo', 'M', 85, 88, 77, 85],
+            ['Haddy', 'Jatta', 'F', 78, 78, 80, 71], ['Mariama', 'Sarr', 'F', 85, 68, 67, 72],
+            ['Awa', 'Nyang', 'F', 90, 48, 69, 84], ['Binta', 'Susso', 'F', 85, 43, 72, 71],
+            ['Modou', 'Danso', 'M', 60, 65, 81, 55], ['Rohey', 'Dibba', 'F', 88, 60, 65, 55],
+            ['Fanta', 'Krubally', 'F', 65, 53, 40, 75], ['Jainaba', 'Marong', 'F', 70, 60, 45, 55],
+            ['Ousman', 'Sidibeh', 'M', 73, 53, 73, 58], ['Bakary', 'Jobarteh', 'M', 60, 44, 46, 50],
+            ['Neneh', 'Bajinka', 'F', 50, 40, 50, 45], ['Ramatoulie', 'Gassama', 'F', 70, 65, 54, 45],
+            ['Musa', 'Saho', 'M', 50, 42, 46, 55], ['Alhagie', 'Jagne', 'M', 50, 73, 25, 50],
+            ['Kaddy', 'Sambou', 'F', 45, 44, 55, 35], ['Yusupha', 'Faye', 'M', 60, 50, 35, 35],
+            ['Satou', 'Bittaye', 'F', 50, 35, 50, 50], ['Oumie', 'Kanteh', 'F', 20, 63, 49, 30],
+            ['Saikou', 'Dabo', 'M', 30, 33, 54, 35], ['Momodou', 'Senghore', 'M', 45, 23, 48, 35],
+            ['Babucarr', 'Keita', 'M', 35, 13, 65, 35], ['Isha', 'Tamba', 'F', 43, 10, 43, 50],
+            ['Foday', 'Gibba', 'M', 10, 35, 50, 45], ['Sheriff', 'Jassey', 'M', 35, 10, 40, 35],
+            ['Buba', 'Minteh', 'M', 20, 68, 15, 30], ['Dawda', 'Sisawo', 'M', 40, 15, 68, 10],
+            ['Ebou', 'Fadera', 'M', 45, 20, 50, 25], ['Kawsu', 'Jarra', 'M', 40, 35, null, 23], // absent for Science
         ];
 
         // Grade 3A roster: [first, last, gender, English, Maths, Integrated Studies].

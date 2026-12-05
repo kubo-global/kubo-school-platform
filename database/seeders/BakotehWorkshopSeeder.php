@@ -65,11 +65,11 @@ class BakotehWorkshopSeeder extends BakotehSeeder
         ];
         $b = [
             ['Momodou', 'Kinteh', 'M'], ['Haddy', 'Sonko', 'F'], ['Yankuba', 'Colley', 'M'], ['Jainaba', 'Sillah', 'F'],
-            ['Bakary', 'Barrow', 'M'], ['Rohey', 'Conteh', 'F'], ['Cherno', 'Saidy', 'M'], ['Aminata', 'Gai', 'F'],
-            ['Abdou', 'Ndoye', 'M'], ['Salla', 'Baye', 'F'], ['Amadou', 'Jobe', 'M'], ['Naffie', 'Traore', 'F'],
+            ['Bakary', 'Barrow', 'M'], ['Rohey', 'Conteh', 'F'], ['Cherno', 'Mbye', 'M'], ['Aminata', 'Jabang', 'F'],
+            ['Abdou', 'Secka', 'M'], ['Salla', 'Jabbi', 'F'], ['Amadou', 'Hydara', 'M'], ['Naffie', 'Leigh', 'F'],
         ];
         $c = [
-            ['Alhagie', 'Jarju', 'M'], ['Kumba', 'Jaw', 'F'], ['Malang', 'Saidy', 'M'], ['Isatou', 'Janneh', 'F'],
+            ['Alhagie', 'Jarju', 'M'], ['Kumba', 'Saho', 'F'], ['Malang', 'Dibba', 'M'], ['Isatou', 'Bayo', 'F'],
             ['Ousainou', 'Ndong', 'M'], ['Fatoumatta', 'Bah', 'F'], ['Musa', 'Sarr', 'M'], ['Mam', 'Jatta', 'F'],
             ['Pa', 'Mendy', 'M'], ['Sira', 'Nyang', 'F'], ['Kebba', 'Susso', 'M'], ['Nyima', 'Badjie', 'F'],
         ];

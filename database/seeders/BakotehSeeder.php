@@ -76,8 +76,8 @@ class BakotehSeeder extends AlbredaSeeder
         ];
         $g3 = [
             ['Bakary', 'Sillah', 'M'], ['Rohey', 'Barrow', 'F'], ['Alagie', 'Conteh', 'M'], ['Fatoumatta', 'Jammeh', 'F'],
-            ['Sang', 'Jarju', 'M'], ['Isatou', 'Bah', 'F'], ['Cherno', 'Saidy', 'M'], ['Aminata', 'Gai', 'F'],
-            ['Abdou', 'Ndoye', 'M'], ['Salla', 'Baye', 'F'], ['Amadou', 'Jobe', 'M'], ['Naffie', 'Traore', 'F'],
+            ['Sang', 'Jarju', 'M'], ['Isatou', 'Bah', 'F'], ['Cherno', 'Mbye', 'M'], ['Aminata', 'Jabang', 'F'],
+            ['Abdou', 'Secka', 'M'], ['Salla', 'Jabbi', 'F'], ['Amadou', 'Hydara', 'M'], ['Naffie', 'Leigh', 'F'],
         ];
 
         return [
