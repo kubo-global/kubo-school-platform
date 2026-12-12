@@ -50,7 +50,7 @@ class SchoolInstallCommand extends Command
 
             $this->line("Set up: {$result['receipt']->effect['school']['name']}. Receipt {$result['receipt']->id}.");
             $this->line("Sign in as {$admin['first_name']} {$admin['last_name']} with password: {$result['password']}");
-            $this->line('It is shown only now. Change it after the first sign-in.');
+            $this->line('It is shown only now; KUBO asks for a new one at the first sign-in.');
 
             return self::SUCCESS;
         } catch (InvalidArgumentException|RuntimeException $e) {
@@ -76,6 +76,9 @@ class SchoolInstallCommand extends Command
             $this->line("Setting:  {$k} = {$v}");
         }
         $this->line("Account:  {$e['admin']['first_name']} {$e['admin']['last_name']} (admin; password generated on apply)");
+        foreach ($e['unknown'] as $key => $note) {
+            $this->line("Unknown:  {$key}: {$note}");
+        }
         $this->line("digest: {$e['digest']}");
     }
 }
