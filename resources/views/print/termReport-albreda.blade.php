@@ -20,6 +20,9 @@
     $weighted = $school ? $school->assessmentTypes->where('weight', '>', 0)->sortBy('weight')->values() : collect();
     $assType = $weighted->first();
     $examType = $weighted->count() > 1 ? $weighted->last() : null;
+    // Term mark = the exam alone: the school leaves Ass and Total empty, writes
+    // the exam mark under Exam and the page total at the foot of the Exam column.
+    $examOnly = $school?->termMarkIsExamOnly() ?? false;
 @endphp
 
 @foreach ($reports as $report)
@@ -57,8 +60,13 @@
                 <thead>
                     <tr>
                         <td>Subject</td>
-                        <td>Ass ({{ $assType ? round($assType->weight * 100) : 25 }})</td>
-                        <td>Exam ({{ $examType ? round($examType->weight * 100) : 75 }})</td>
+                        @if ($examOnly)
+                            <td>Ass</td>
+                            <td>Exam</td>
+                        @else
+                            <td>Ass ({{ $assType ? round($assType->weight * 100) : 25 }})</td>
+                            <td>Exam ({{ $examType ? round($examType->weight * 100) : 75 }})</td>
+                        @endif
                         <td>Total</td>
                         <td>Grade</td>
                         <td style="width:35%; text-align:left;">Remarks</td>
@@ -73,9 +81,15 @@
                         @endphp
                         <tr>
                             <td style="white-space: nowrap;">{{ $subject }}</td>
-                            <td style="text-align:right;">{{ $assType ? ($result['typeResults'][$assType->id]['weightedScore'] ?? '') : '' }}</td>
-                            <td style="text-align:right;">{{ $examType ? ($result['typeResults'][$examType->id]['weightedScore'] ?? '') : '' }}</td>
-                            <td style="text-align:right;">{{ $total }}</td>
+                            @if ($examOnly)
+                                <td></td>
+                                <td style="text-align:right;">{{ $total }}</td>
+                                <td></td>
+                            @else
+                                <td style="text-align:right;">{{ $assType ? ($result['typeResults'][$assType->id]['weightedScore'] ?? '') : '' }}</td>
+                                <td style="text-align:right;">{{ $examType ? ($result['typeResults'][$examType->id]['weightedScore'] ?? '') : '' }}</td>
+                                <td style="text-align:right;">{{ $total }}</td>
+                            @endif
                             <td style="text-align:center;">{{ $letter }}</td>
                             <td></td>
                             <td></td>
@@ -84,8 +98,13 @@
                     <tr>
                         <td style="font-weight:bold;">Total</td>
                         <td></td>
-                        <td></td>
-                        <td style="text-align:right; font-weight:bold;">{{ $report['results']['total'] }}</td>
+                        @if ($examOnly)
+                            <td style="text-align:right; font-weight:bold;">{{ $report['results']['total'] }}</td>
+                            <td></td>
+                        @else
+                            <td></td>
+                            <td style="text-align:right; font-weight:bold;">{{ $report['results']['total'] }}</td>
+                        @endif
                         <td></td>
                         <td></td>
                         <td></td>

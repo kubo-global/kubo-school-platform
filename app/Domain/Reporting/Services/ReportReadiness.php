@@ -24,7 +24,9 @@ class ReportReadiness
      */
     public function incompleteSubjects(Offering $offering, Term $term, School $school): Collection
     {
-        $weighted = $school->assessmentTypes->where('weight', '>', 0)->values();
+        // Only the types the term mark is made of: with the term mark set to the
+        // exam alone, a subject without tests is complete.
+        $weighted = $school->termMarkTypes();
         if ($weighted->count() < 2) {
             return collect();
         }
