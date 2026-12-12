@@ -56,4 +56,6 @@ A school file can say what was not known when it was written, in `"unknown"` (se
 
 ## The banner
 
-`kubo` without arguments, in a terminal, plays a short dot-matrix banner of the KUBO box and keeps it turning while you pick a school and what to do (arrow keys or j/k, enter, q to leave). Without a terminal, or with `KUBO_PLAIN=1`, it prints the usage instead. `kubo banner` shows it until a key is pressed.
+`kubo` without arguments, in a terminal, opens a menu: pick a school and what to do (arrow keys or j/k, enter, q to leave). After the command the menu comes back, with "leave" ready on enter, so you can check a school and then deploy it without starting again.
+
+The first time you open the menu on a day, and only if the window is tall enough, it plays a short dot-matrix banner of the KUBO box that keeps turning while you choose. Once you have chosen it folds into one line, so the command's output starts near the top. For the rest of the day the menu opens with that line straight away. Commands with arguments (`kubo status bakoteh`) never show it. Without a terminal, or with `KUBO_PLAIN=1`, a bare `kubo` prints the usage. `kubo banner` plays it until a key is pressed.
