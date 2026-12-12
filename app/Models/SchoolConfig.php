@@ -13,6 +13,7 @@ class SchoolConfig extends Model
     public const REPORT_TYPE = 'report_type';                                 // 'term' | 'book'
     public const TERM_CARD_LAYOUT = 'term_card_layout';                       // 'default' | 'albreda'
     public const SCOREBOOK_PERIOD_MODE = 'scorebook_period_mode';             // 'months' | 'tests'
+    public const TERM_MARK = 'term_mark';                                     // 'weighted' | 'exam'
     public const EXPECTED_INSTRUCTIONAL_HOURS = 'expected_instructional_hours'; // {weekday => hours}
     public const GATE_EXERCISES_BY_LESSON_PLAN = 'gate_exercises_by_lesson_plan';
     public const ENABLED_MODULES = 'enabled_modules';
