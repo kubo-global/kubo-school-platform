@@ -14,6 +14,9 @@ class NewTermReportRepository
     private $student;
     private $school;
     private $assessmentRepositories = [];
+    /** Ids of the types the term mark is made of (all weighted types, or only the exam). */
+    private $termMarkTypeIds = [];
+    private $examOnly = false;
 
     public function __construct(Enrollment $enrollment, Term $term, School $school)
     {
@@ -32,6 +35,9 @@ class NewTermReportRepository
             }
             $this->assessmentRepositories[$assessmentType->id] = new AssessmentRepository($assessmentType);
         }
+
+        $this->examOnly = $school->termMarkIsExamOnly();
+        $this->termMarkTypeIds = $school->termMarkTypes()->pluck('id')->all();
     }
 
     public function getReportData()
@@ -123,13 +129,23 @@ class NewTermReportRepository
             $weightedScores[] = $result['weightedScore'];
         }
 
-        $subjectTotal = $this->getSubjectTotal($weightedScores);
+        // The types that make the term mark. With the term mark set to the exam
+        // alone, the tests are still read (they stay on the record) but count
+        // for nothing: the subject's mark is the exam's own mark out of 100.
+        $markResults = collect($typeResults)->only($this->termMarkTypeIds);
+
+        if ($this->examOnly) {
+            $exam = $markResults->first();
+            $subjectTotal = ($exam === null || $exam['weightedScore'] === null) ? null : $exam['average'];
+        } else {
+            $subjectTotal = $this->getSubjectTotal($weightedScores);
+        }
 
         return collect([
             'typeResults' => $typeResults,
             'subjectTotal' => $subjectTotal,
             'hasScores' => $subjectTotal !== null,
-            'hasRealMark' => collect($typeResults)->contains(fn ($r) => ($r['hasRealMark'] ?? false) === true),
+            'hasRealMark' => $markResults->contains(fn ($r) => ($r['hasRealMark'] ?? false) === true),
         ]);
     }
 

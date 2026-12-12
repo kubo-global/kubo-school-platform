@@ -75,6 +75,7 @@ class SettingsController extends Controller
             'reportType' => $school?->config(\App\Models\SchoolConfig::REPORT_TYPE, 'term') ?? 'term',
             'periodMode' => $school?->config(\App\Models\SchoolConfig::SCOREBOOK_PERIOD_MODE, 'months') ?? 'months',
             'termCardLayout' => $school?->config(\App\Models\SchoolConfig::TERM_CARD_LAYOUT, 'default') ?? 'default',
+            'termMark' => $school?->config(\App\Models\SchoolConfig::TERM_MARK, 'weighted') ?? 'weighted',
             'gradeBands' => $school ? $school->gradingScales()->whereNull('purpose')->orderBy('grade_min')->orderByDesc('min_score')->get() : collect(),
             'gateByLessonPlan' => (bool) ($school?->config(\App\Models\SchoolConfig::GATE_EXERCISES_BY_LESSON_PLAN, false)),
             'expectedHours' => json_decode((string) ($school?->config(\App\Models\SchoolConfig::EXPECTED_INSTRUCTIONAL_HOURS) ?? ''), true) ?: [],
@@ -221,6 +222,24 @@ class SettingsController extends Controller
         $label = $validated['period_mode'] === 'tests' ? 'Test 1 / Test 2 / Exam' : 'calendar months';
 
         return $this->backToTab('grading')->with('success', "Score entry periods set to: {$label}.");
+    }
+
+    /**
+     * What a subject's term mark is made of: the weighted tests and exam, or the
+     * exam alone (tests are still entered and analysed per test, but count for
+     * nothing on the term report, the total or the position).
+     */
+    public function updateTermMark(Request $request)
+    {
+        $validated = $request->validate(['term_mark' => 'required|in:weighted,exam']);
+        $school = School::first();
+        SchoolConfig::updateOrCreate(
+            ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::TERM_MARK],
+            ['value' => $validated['term_mark']],
+        );
+        $label = $validated['term_mark'] === 'exam' ? 'the exam alone' : 'tests and exam, by their weights';
+
+        return $this->backToTab('grading')->with('success', "Term mark set to: {$label}.");
     }
 
     /** The one-page term card's layout — schools keep their own printed format. */
