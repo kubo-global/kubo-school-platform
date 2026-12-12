@@ -16,15 +16,20 @@ abstract class TestCase extends BaseTestCase
     protected Schoolyear $schoolyear;
     protected Term $term;
 
+    /**
+     * Roles and permissions are seeded once, with the schema, when
+     * RefreshDatabase builds the test database; each test runs in a
+     * transaction that is rolled back, so every test still starts from them.
+     */
+    protected $seeder = \Database\Seeders\RolesAndPermissionsSeeder::class;
+
     public function setUp(): void
     {
         parent::setUp();
 
-        $this->seed('RolesAndPermissionsSeeder');
-
         // Spatie's permission cache is application-level and survives
-        // across tests in the same class; clear it after seeding so
-        // each test sees the fresh role/permission grants.
+        // across tests in the same class; clear it so each test sees the
+        // role/permission grants as they are in its database.
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->user_without_roles = User::create([
