@@ -95,13 +95,13 @@
               @if(!$user->hasRole('student'))
               <div class="inline-flex items-center justify-end gap-x-4">
                 <a href="{{ route('users.edit', $user) }}" class="text-gray-500 hover:text-gray-700">Edit</a>
-                @if($user->sign_in_pending || $user->uses_pin || $user->locked_at)
+                @if($user->sign_in_pending || $user->uses_pin)
                 <a href="{{ route('users.pin', $user) }}" class="{{ $user->sign_in_pending || $user->locked_at ? 'text-indigo-700 font-medium' : 'text-gray-500' }} hover:text-gray-700">{{ $user->sign_in_pending ? 'Set up sign-in' : 'Set a new PIN' }}</a>
                 @else
                 <form method="POST" action="{{ route('users.reset-password', $user) }}"
-                      onsubmit="return confirm('Reset password for {{ $user->first_name }}?')">
+                      onsubmit="return confirm('Reset password for {{ $user->first_name }}? You will see a temporary password once, to give them in person.')">
                   @csrf
-                  <button type="submit" class="text-gray-500 hover:text-gray-700">Reset password</button>
+                  <button type="submit" class="{{ $user->locked_at ? 'text-indigo-700 font-medium' : 'text-gray-500' }} hover:text-gray-700">Reset password</button>
                 </form>
                 <a href="{{ route('users.pin', $user) }}" class="text-gray-500 hover:text-gray-700">Use a PIN</a>
                 @endif

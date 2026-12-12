@@ -5,6 +5,7 @@ namespace App\Http\Controllers\NewInterfaceControllers;
 use App\Http\Controllers\Controller;
 use App\Models\School;
 use App\Models\User;
+use App\Operations\PasswordReset;
 use App\Operations\StaffPin;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\Request;
@@ -197,13 +198,15 @@ class UserManagementController extends Controller
         return redirect()->route('users.index')->with('success', "{$user->first_name} can sign in with their PIN now.");
     }
 
-    public function resetPassword(User $user)
+    public function resetPassword(Request $request, User $user)
     {
-        $user->password = bcrypt('secret');
-        $user->must_change_password = true;
-        $user->save();
+        abort_if($user->hasRole('student'), 404);
 
-        return back()->with('success', "{$user->first_name}'s password was reset to \"secret\" — share it so they can sign in, then they'll set their own password.");
+        $by = $request->user();
+        $password = PasswordReset::reset($user, "user:{$by->id} {$by->first_name} {$by->last_name}")['password'];
+
+        // Shown once, on this screen only. Not logged and not kept anywhere.
+        return back()->with('success', "Temporary password for {$user->first_name}: {$password}. Give it to them in person. They choose their own password when they sign in with it.");
     }
 
     public function destroy(User $user)

@@ -70,15 +70,45 @@ class UserManagementTest extends TestCase
     #[Test]
     public function a_users_password_can_be_reset(): void
     {
-        $user = User::factory()->create(['password' => bcrypt('original')]);
+        $user = User::factory()->create(['password' => bcrypt('original'), 'failed_logins' => 10, 'locked_at' => now()]);
 
-        $this->actingAs($this->headmaster)
+        $response = $this->actingAs($this->headmaster)
             ->post(route('users.reset-password', $user))
             ->assertRedirect();
 
-        // Controller resets to the literal 'secret' and forces a change on next sign-in.
-        $this->assertTrue(Hash::check('secret', $user->fresh()->password));
-        $this->assertTrue($user->fresh()->must_change_password);
+        // A one-off temporary password, shown once to the headmaster, never a
+        // shared default; the account must choose its own at the next sign-in.
+        $message = session('success');
+        $this->assertMatchesRegularExpression('/: ([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})\./', $message);
+        preg_match('/: ([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})\./', $message, $m);
+        $fresh = $user->fresh();
+        $this->assertTrue(Hash::check($m[1], $fresh->password));
+        $this->assertFalse(Hash::check('secret', $fresh->password));
+        $this->assertTrue($fresh->must_change_password);
+        $this->assertNull($fresh->locked_at);
+        $this->assertSame(0, $fresh->failed_logins);
+
+        $receipt = \App\Models\OperationReceipt::where('operation', 'user.password-reset')->sole();
+        $this->assertStringNotContainsString($m[1], json_encode($receipt->effect));
+        $this->assertStringContainsString("user:{$this->headmaster->id}", $receipt->actor);
+    }
+
+    #[Test]
+    public function two_resets_give_different_passwords(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($this->headmaster)->post(route('users.reset-password', $user));
+        $first = session('success');
+        $this->actingAs($this->headmaster)->post(route('users.reset-password', $user));
+        $this->assertNotSame($first, session('success'));
+    }
+
+    #[Test]
+    public function a_pupils_password_cannot_be_reset_here(): void
+    {
+        $this->actingAs($this->headmaster)
+            ->post(route('users.reset-password', $this->student))
+            ->assertNotFound();
     }
 
     #[Test]
