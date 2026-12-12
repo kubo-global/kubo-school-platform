@@ -14,6 +14,7 @@ use App\Models\Schoolyear;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Modules\Registry;
+use App\Operations\SchoolSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
@@ -27,6 +28,29 @@ class SettingsController extends Controller
      * URL fragments by default, so the Alpine x-data initializer would
      * otherwise bounce the user back to #academic after every action.
      */
+    /**
+     * Change a catalog setting through the same operation as `kubo:setting`, so
+     * the page and the machine share one rule and one receipt. The form sends
+     * `seen`, the value it showed; if the setting changed since, nothing is
+     * written and the page says so. Returns a redirect only when refused.
+     */
+    private function applySetting(Request $request, string $key, string $value, string $tab): ?\Illuminate\Http\RedirectResponse
+    {
+        $settings = new SchoolSettings(School::first());
+        $effect = $settings->preview($key, $value);
+
+        $seen = $request->input('seen');
+        if ($seen !== null && $seen !== $effect['from']) {
+            return $this->backToTab($tab)->with('error',
+                "This setting was changed to \"{$effect['from']}\" after you opened the page. Nothing was saved; check it and choose again.");
+        }
+
+        $user = $request->user();
+        $settings->apply($key, $value, $effect['digest'], $user ? "user:{$user->id} {$user->first_name} {$user->last_name}" : null);
+
+        return null;
+    }
+
     private function backToTab(string $tab): \Illuminate\Http\RedirectResponse
     {
         return redirect(route('settings.index') . '#' . $tab);
@@ -153,16 +177,13 @@ class SettingsController extends Controller
     public function updateGateByLessonPlan(Request $request)
     {
         $enabled = $request->boolean('enabled');
-        $school = School::first();
 
-        if (!$school) {
+        if (!School::first()) {
             return $this->backToTab('academic')->with('error', 'No school configured.');
         }
-
-        SchoolConfig::updateOrCreate(
-            ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::GATE_EXERCISES_BY_LESSON_PLAN],
-            ['value' => $enabled],
-        );
+        if ($refused = $this->applySetting($request, SchoolConfig::GATE_EXERCISES_BY_LESSON_PLAN, $enabled ? 'on' : 'off', 'academic')) {
+            return $refused;
+        }
 
         return $this->backToTab('academic')->with('success', $enabled
             ? 'Students will now only see exercises for topics covered in a lesson plan.'
@@ -214,11 +235,9 @@ class SettingsController extends Controller
     public function updatePeriodMode(Request $request)
     {
         $validated = $request->validate(['period_mode' => 'required|in:months,tests']);
-        $school = School::first();
-        SchoolConfig::updateOrCreate(
-            ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::SCOREBOOK_PERIOD_MODE],
-            ['value' => $validated['period_mode']],
-        );
+        if ($refused = $this->applySetting($request, SchoolConfig::SCOREBOOK_PERIOD_MODE, $validated['period_mode'], 'grading')) {
+            return $refused;
+        }
         $label = $validated['period_mode'] === 'tests' ? 'Test 1 / Test 2 / Exam' : 'calendar months';
 
         return $this->backToTab('grading')->with('success', "Score entry periods set to: {$label}.");
@@ -232,11 +251,9 @@ class SettingsController extends Controller
     public function updateTermMark(Request $request)
     {
         $validated = $request->validate(['term_mark' => 'required|in:weighted,exam']);
-        $school = School::first();
-        SchoolConfig::updateOrCreate(
-            ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::TERM_MARK],
-            ['value' => $validated['term_mark']],
-        );
+        if ($refused = $this->applySetting($request, SchoolConfig::TERM_MARK, $validated['term_mark'], 'grading')) {
+            return $refused;
+        }
         $label = $validated['term_mark'] === 'exam' ? 'the exam alone' : 'tests and exam, by their weights';
 
         return $this->backToTab('grading')->with('success', "Term mark set to: {$label}.");
@@ -246,11 +263,9 @@ class SettingsController extends Controller
     public function updateTermCardLayout(Request $request)
     {
         $validated = $request->validate(['term_card_layout' => 'required|in:default,albreda,swallow']);
-        $school = School::first();
-        SchoolConfig::updateOrCreate(
-            ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::TERM_CARD_LAYOUT],
-            ['value' => $validated['term_card_layout']],
-        );
+        if ($refused = $this->applySetting($request, SchoolConfig::TERM_CARD_LAYOUT, $validated['term_card_layout'], 'grading')) {
+            return $refused;
+        }
 
         return $this->backToTab('grading')->with('success', 'Term card layout set to: '.$validated['term_card_layout'].'.');
     }
@@ -272,11 +287,9 @@ class SettingsController extends Controller
     public function updateReportType(Request $request)
     {
         $validated = $request->validate(['report_type' => 'required|in:term,book']);
-        $school = School::first();
-        SchoolConfig::updateOrCreate(
-            ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::REPORT_TYPE],
-            ['value' => $validated['report_type']],
-        );
+        if ($refused = $this->applySetting($request, SchoolConfig::REPORT_TYPE, $validated['report_type'], 'grading')) {
+            return $refused;
+        }
         $label = $validated['report_type'] === 'book' ? 'Report Book (annual grid)' : 'Term report (one page per term)';
         return $this->backToTab('grading')->with('success', "Report type set to: {$label}.");
     }
