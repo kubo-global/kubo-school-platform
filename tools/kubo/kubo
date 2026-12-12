@@ -1,0 +1,786 @@
+#!/bin/bash
+#
+# kubo: look after the KUBO school servers from your own computer, over Ziti.
+#
+#   kubo list                  the schools in the list
+#   kubo status <school>       reachable? version against main, settings, counts
+#   kubo backup <school>       database dump, copied to ~/kubo-backups/<school>/
+#   kubo backups <school>      list the dumps on the server (the network's and kubo's); reads only
+#   kubo deploy <school>       preview what changes, ask, back up, deploy, check
+#   kubo settings <school>     the school's settings, their values and what is allowed
+#   kubo set <school> <key> <value>   preview a setting, ask, apply it with a receipt
+#   kubo setup <school> <file> set up a fresh install from a school file: preview, ask, apply
+#   kubo import <school> [<folder or file> [<grade> <class>]]
+#                              load class lists: preview all (counts, never names), ask, import
+#   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
+#                              preview, ask, make accounts where needed; each chooses a PIN at school
+#   kubo readiness <school>    what the school still lacks before KUBO can do its work there
+#   kubo open <school> <key> <note>   write down something not known yet (e.g. year.dates)
+#   kubo confirm <school> <key>       it is settled
+#   kubo ssh <school>          a shell on the server
+#
+# Ziti must be on (Ziti Desktop Edge on a Mac or Windows, ziti-edge-tunnel on Linux), with the identity and services the KUBO network
+# provides; kubo uses their hostnames as they are, checks the circuit and retries,
+# and never configures Ziti, the servers' ssh or their packages. Access is your own ssh key: kubo holds no secrets, and the
+# database password is read on the server from the app's own .env.
+#
+# Runs on macOS's /bin/bash 3.2 and on Linux.
+
+set -u
+
+KUBO_SCHOOLS="${KUBO_SCHOOLS:-}"
+if [ -z "$KUBO_SCHOOLS" ]; then
+    for f in "$HOME/.config/kubo/schools" "$(cd "$(dirname "$0")" && pwd)/schools"; do
+        if [ -f "$f" ]; then KUBO_SCHOOLS="$f"; break; fi
+    done
+fi
+BACKUP_DIR="${KUBO_BACKUP_DIR:-$HOME/kubo-backups}"
+# One login per server, reused for 10 minutes: a password (or a key passphrase)
+# is asked once, not for every step of a deploy.
+SSH_OPTS="-o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=$HOME/.ssh/kubo-%C -o ControlPersist=10m"
+TRIES="${KUBO_TRIES:-4}"
+
+say()  { printf '%s\n' "$*"; }
+head_() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+die()  { printf 'kubo: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+
+# --- the school list -----------------------------------------------------------
+# One school per line: <name> <user@host> <app dir>. '#' starts a comment.
+
+# Called in the main shell before schools is piped: a die inside a pipe would
+# only end the subshell, and kubo would carry on with an empty list.
+need_schools() {
+    [ -n "$KUBO_SCHOOLS" ] && [ -f "$KUBO_SCHOOLS" ] || die "no school list (looked in ~/.config/kubo/schools and next to kubo)"
+}
+
+schools() {
+    need_schools
+    sed -e 's/#.*//' "$KUBO_SCHOOLS" | awk 'NF >= 3 { print $1, $2, $3 }'
+}
+
+# Sets TARGET and APP for a school name, or stops.
+lookup() {
+    local line
+    [ -n "${1:-}" ] || die "which school? (kubo list)"
+    need_schools
+    line="$(schools | awk -v n="$1" '$1 == n { print; exit }')"
+    [ -n "$line" ] || die "unknown school '$1' (kubo list)"
+    TARGET="$(printf '%s' "$line" | awk '{print $2}')"
+    APP="$(printf '%s' "$line" | awk '{print $3}')"
+    SCHOOL="$1"
+}
+
+# --- reaching the server over Ziti ---------------------------------------------
+
+# Waits until ssh gets through and opens the shared login (asking for the
+# password here if the server wants one). "Could not resolve" means Ziti is off
+# or the service is missing; "refused" or a timeout usually means the circuit
+# is not up yet, which a retry fixes.
+ziti_name() { [ "$(uname -s)" = Linux ] && echo "the Ziti tunnel (ziti-edge-tunnel)" || echo "Ziti Desktop Edge"; }
+
+reach() {
+    local i=1 out tty=/dev/null
+    mkdir -p "$HOME/.ssh"
+    # The terminal, when there is one, so ssh can ask for a passphrase.
+    if (exec </dev/tty) 2>/dev/null; then tty=/dev/tty; fi
+    while [ "$i" -le "$TRIES" ]; do
+        out="$(ssh $SSH_OPTS "$TARGET" true 2>&1 <"$tty")" && return 0
+        case "$out" in
+            *"Could not resolve"*|*"nodename nor servname"*|*"Name or service not known"*)
+                die "cannot resolve ${TARGET#*@}. Is $(ziti_name) on, and is this service in your identity?" ;;
+            *"Permission denied"*)
+                die "login refused for $TARGET (wrong password, or not the right key)." ;;
+        esac
+        say "  not reachable yet ($(printf '%s' "$out" | tail -1)), try $i of $TRIES"
+        i=$((i + 1))
+        sleep 5
+    done
+    die "could not reach $TARGET. Check $(ziti_name) and try again."
+}
+
+# Runs a bash script on the server, in the app directory. Extra args become $1...
+remote() {
+    local script="$1"; shift
+    # ssh joins its arguments into one command line for the remote shell, so
+    # each is quoted here: "Grade 1" must arrive as one argument, not two.
+    ssh $SSH_OPTS "$TARGET" bash -s -- $(printf '%q ' "$APP" "$@") <<EOF
+set -u
+cd "\$1" || { echo "no app directory \$1"; exit 1; }
+shift
+$script
+EOF
+}
+
+# --- status --------------------------------------------------------------------
+
+STATUS_SCRIPT='
+echo "version:   $(git log -1 --format="%h %cs %s")"
+echo "origin:    $(git remote get-url origin)"
+if err=$(GIT_TERMINAL_PROMPT=0 timeout 90 git fetch -q origin 2>&1); then
+    behind=$(git rev-list --count --no-merges HEAD..origin/main)
+    echo "main:      $(git log -1 --format="%h %cs" origin/main)  ($behind commits behind)"
+else
+    rc=$?
+    [ "$rc" = 124 ] && err="no answer within 90 s"
+    echo "main:      could not fetch:"; printf "%s\n" "$err" | tail -6 | sed "s/^/             /"
+    if timeout 10 getent hosts github.com >/dev/null 2>&1; then echo "dns:       github.com resolves"; else echo "dns:       github.com does not resolve"; fi
+fi
+php artisan tinker --execute='"'"'
+$s = App\Models\School::first();
+echo "school:    ".($s->name ?? "(none, installer not run)")."\n";
+foreach (App\Models\SchoolConfig::pluck("value", "key") as $k => $v) {
+    echo str_pad($k.":", 30).(is_scalar($v) ? $v : json_encode($v))."\n";
+}
+echo "classes:   ".App\Models\Offering::count()."\n";
+echo "pupils:    ".App\Models\Enrollment::count()." enrolments\n";
+echo "marks:     ".App\Models\Assessment::count()." assessments, ".App\Models\AssessmentScore::count()." scores\n";
+'"'"' 2>&1 | grep -v "^$"
+echo "disk:      $(df -h . | awk "NR==2 {print \$4\" free of \"\$2}")"
+echo "up since:  $(uptime -s 2>/dev/null || uptime)"
+'
+
+cmd_status() {
+    lookup "$1"
+    head_ "$SCHOOL  ($TARGET)"
+    reach
+    remote "$STATUS_SCRIPT"
+    readiness
+}
+
+# --- backup --------------------------------------------------------------------
+
+# Dumps the database on the server with the credentials in the app's .env (via
+# MYSQL_PWD, so the password is never on a command line), keeps the dump on the
+# server and copies it to this machine. Prints the server-side path.
+BACKUP_SCRIPT='
+env_get() { grep "^$1=" .env | tail -1 | cut -d= -f2- | sed -e "s/^\"//" -e "s/\"$//" -e "s/^'"'"'//" -e "s/'"'"'$//"; }
+db=$(env_get DB_DATABASE); user=$(env_get DB_USERNAME); host=$(env_get DB_HOST)
+[ -n "$db" ] && [ -n "$user" ] || { echo "no DB_DATABASE or DB_USERNAME in .env" >&2; exit 1; }
+mkdir -p "$HOME/kubo-backups"
+out="$HOME/kubo-backups/kubo-$(date +%Y%m%d-%H%M%S).sql.gz"
+set -o pipefail
+MYSQL_PWD=$(env_get DB_PASSWORD) mysqldump --single-transaction --routines -h "${host:-127.0.0.1}" -u "$user" "$db" | gzip > "$out" || { rm -f "$out"; echo "mysqldump failed" >&2; exit 1; }
+size=$(wc -c < "$out")
+[ "$size" -gt 2000 ] || { echo "dump is only $size bytes, something is wrong" >&2; exit 1; }
+# Keep only the three newest dumps on the server: the SD card is small.
+ls -1t "$HOME"/kubo-backups/kubo-*.sql.gz | tail -n +4 | xargs rm -f
+echo "$out"
+'
+
+backup() {
+    local remote_file local_dir
+    say "Backing up the database..."
+    remote_file="$(remote "$BACKUP_SCRIPT")" || die "backup failed on the server; nothing was changed."
+    remote_file="$(printf '%s' "$remote_file" | tail -1)"
+    local_dir="$BACKUP_DIR/$SCHOOL"
+    mkdir -p "$local_dir"
+    scp -q $SSH_OPTS "$TARGET:$remote_file" "$local_dir/" || die "the dump is on the server ($remote_file) but copying it here failed."
+    say "  on the server: $remote_file"
+    say "  on this Mac:   $local_dir/$(basename "$remote_file")  ($(du -h "$local_dir/$(basename "$remote_file")" | cut -f1))"
+}
+
+cmd_backup() {
+    lookup "$1"
+    head_ "Backup $SCHOOL  ($TARGET)"
+    reach
+    backup
+}
+
+# Lists, never deletes. /var/backups/kubo belongs to the network's backup job
+# (copied off the Pi every few hours); it is root's, so this uses sudo -n and
+# says so when sudo would need a password.
+BACKUPS_SCRIPT='
+list() { find "$1" -maxdepth 1 -type f -printf "%TY-%Tm-%Td %TH:%TM  %8s bytes  %f\n" 2>/dev/null | sort; }
+echo "/var/backups/kubo (network backup job):"
+if out=$(sudo -n find /var/backups/kubo -maxdepth 1 -type f -printf "%TY-%Tm-%Td %TH:%TM  %8s bytes  %f\n" 2>&1); then
+    printf "%s\n" "$out" | sort | sed "s/^/  /"; [ -n "$out" ] || echo "  (empty)"
+else
+    echo "  cannot read without a sudo password: kubo ssh <school>, then sudo ls -la /var/backups/kubo"
+fi
+echo "$HOME/kubo-backups (kubo backup):"
+out=$(list "$HOME/kubo-backups"); [ -n "$out" ] && printf "%s\n" "$out" | sed "s/^/  /" || echo "  (none)"
+'
+
+cmd_backups() {
+    lookup "$1"
+    head_ "Backups on $SCHOOL  ($TARGET)"
+    reach
+    remote "$BACKUPS_SCRIPT"
+}
+
+# --- deploy --------------------------------------------------------------------
+
+PREVIEW_SCRIPT='
+err=$(GIT_TERMINAL_PROMPT=0 timeout 120 git fetch -q origin 2>&1) || { echo "could not fetch from GitHub:" >&2; printf "%s\n" "$err" | tail -6 | sed "s/^/  /" >&2; exit 1; }
+now=$(git rev-parse --short HEAD); new=$(git rev-parse --short origin/main)
+echo "now:  $(git log -1 --format="%h %cs %s" HEAD)"
+echo "main: $(git log -1 --format="%h %cs %s" origin/main)"
+if [ "$now" = "$new" ]; then echo "UP-TO-DATE"; exit 0; fi
+echo
+echo "Changes ($(git rev-list --count --no-merges HEAD..origin/main) commits):"
+git log --format="  %h %s" --no-merges HEAD..origin/main | head -40
+migrations=$(git diff --name-only --diff-filter=A HEAD origin/main -- database/migrations)
+echo
+if [ -n "$migrations" ]; then
+    echo "New migrations (run by deploy.sh):"
+    printf "%s\n" "$migrations" | sed "s/^/  /"
+else
+    echo "No new migrations."
+fi
+dirty=$(git status --porcelain --untracked-files=no)
+if [ -n "$dirty" ]; then
+    echo
+    echo "Local changes on the server (deploy.sh discards them):"
+    printf "%s\n" "$dirty" | sed "s/^/  /"
+fi
+echo "TARGET $new"
+'
+
+cmd_deploy() {
+    local preview new answer
+    lookup "$1"
+    head_ "Deploy $SCHOOL  ($TARGET)"
+    reach
+    preview="$(remote "$PREVIEW_SCRIPT")" || die "could not prepare the deploy; nothing was changed."
+    printf '%s\n' "$preview" | grep -v '^TARGET '
+    case "$preview" in *UP-TO-DATE*) say ""; say "Already on main. Nothing to do."; return 0 ;; esac
+    new="$(printf '%s\n' "$preview" | awk '/^TARGET / {print $2}')"
+
+    printf '\nBack up, then deploy %s to %s? [y/N] ' "$new" "$SCHOOL"
+    read -r answer
+    case "$answer" in y|Y|yes|YES) ;; *) say "Stopped. Nothing was changed."; return 1 ;; esac
+
+    backup
+    head_ "Running deploy.sh"
+    # With a terminal, so sudo can ask for the password to reload php-fpm.
+    ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main" || die "deploy.sh failed. The site was brought back up; the backup is above."
+
+    head_ "Check"
+    remote '
+now=$(git rev-parse --short HEAD)
+echo "version: $(git log -1 --format="%h %cs %s")"
+[ "$now" = "$1" ] && echo "OK: on $1" || { echo "NOT on $1" >&2; exit 1; }
+' "$new" || die "the server is not on $new after deploy.sh."
+}
+
+# --- settings ------------------------------------------------------------------
+# Through KUBO's own `kubo:setting`: it previews the effect with a digest, and
+# applies only that digest, leaving a receipt on the server. kubo only carries
+# the digest from the preview to the apply and asks you in between.
+
+has_setting_command() {
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:setting "' \
+        || die "this server's KUBO has no kubo:setting yet. Deploy first (kubo deploy $SCHOOL)."
+}
+
+cmd_settings() {
+    lookup "$1"
+    head_ "Settings $SCHOOL  ($TARGET)"
+    reach
+    has_setting_command
+    remote 'php artisan kubo:setting'
+}
+
+cmd_set() {
+    local key="${2:-}" value="${3:-}" preview digest answer by
+    lookup "$1"
+    [ -n "$key" ] && [ -n "$value" ] || die "usage: kubo set <school> <key> <value> (kubo settings <school> lists them)"
+    head_ "Set $key on $SCHOOL  ($TARGET)"
+    reach
+    has_setting_command
+    preview="$(remote 'php artisan kubo:setting "$1" "$2"' "$key" "$value")" || { printf '%s\n' "$preview"; die "nothing was changed."; }
+    printf '%s\n' "$preview"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    [ -n "$digest" ] || die "the preview gave no digest; nothing was changed."
+    case "$preview" in *"applying changes nothing"*) say ""; say "Nothing to do."; return 0 ;; esac
+
+    printf '\nApply this on %s? [y/N] ' "$SCHOOL"
+    read -r answer
+    case "$answer" in y|Y|yes|YES) ;; *) say "Stopped. Nothing was changed."; return 1 ;; esac
+
+    by="$(id -un)@$(hostname -s)"
+    remote 'php artisan kubo:setting "$1" "$2" --apply --digest="$3" --by="$4"' "$key" "$value" "$digest" "$by" \
+        || die "not applied (see above)."
+}
+
+# --- setup ---------------------------------------------------------------------
+# Through KUBO's own `kubo:install` (the same code as the /install wizard): the
+# school file goes to the server, the preview shows what will be created with a
+# digest, and only that digest is applied. The first account's password is
+# generated there and shown once.
+
+cmd_setup() {
+    local file="${2:-}" preview digest answer by tmp=".kubo-school.json"
+    lookup "$1"
+    [ -n "$file" ] && [ -f "$file" ] || die "usage: kubo setup <school> <school file> (e.g. schools.d/$SCHOOL.json)"
+    head_ "Set up $SCHOOL  ($TARGET)"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:install "' \
+        || die "this server's KUBO has no kubo:install yet. Deploy first (kubo deploy $SCHOOL)."
+    scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the school file."
+    preview="$(remote 'php artisan kubo:install "$HOME/$1"' "$tmp")" || { printf '%s\n' "$preview"; remote 'rm -f "$HOME/$1"' "$tmp"; die "nothing was changed."; }
+    printf '%s\n' "$preview"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+
+    printf '\nSet up %s like this? [y/N] ' "$SCHOOL"
+    read -r answer
+    case "$answer" in y|Y|yes|YES) ;; *) remote 'rm -f "$HOME/$1"' "$tmp"; say "Stopped. Nothing was changed."; return 1 ;; esac
+
+    by="$(id -un)@$(hostname -s)"
+    remote 'php artisan kubo:install "$HOME/$1" --apply --digest="$2" --by="$3"; rc=$?; rm -f "$HOME/$1"; exit $rc' "$tmp" "$digest" "$by" \
+        || die "not set up (see above)."
+    readiness
+}
+
+# --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
+
+KUBO_VERSION="0.4.0"
+BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
+
+# All frames of the banner, rendered by awk into braille: a field of dim dots
+# with the KUBO box turning in it, and the words beside it. Frames are
+# separated by a form feed.
+banner_frames() {
+    awk -v intro="${1:-16}" -v loop="${2:-48}" -v br="$BRAILLE" -v version="kubo $KUBO_VERSION" -v schools="$3" -v tc="$(truecolor && echo 1)" '
+    function inside(px, py, f,   i, j, cr, sgn) {
+        sgn = 0
+        for (i = 0; i < 4; i++) {
+            j = (i + 1) % 4
+            cr = (QX[f,j] - QX[f,i]) * (py - QY[f,i]) - (QY[f,j] - QY[f,i]) * (px - QX[f,i])
+            if (cr > 0) { if (sgn < 0) return 0; sgn = 1 }
+            else if (cr < 0) { if (sgn > 0) return 0; sgn = -1 }
+        }
+        return 1
+    }
+    # a fraction in [0, 1); int() truncates toward zero, so a negative value is folded back
+    function noise(x, y, t,   v) { v = sin(x * 12.9898 + y * 78.233 + t * 0.71) * 43758.5453; v = v - int(v); return v < 0 ? v + 1 : v }
+    # a colour as an escape: exact where the terminal can, else the nearest of 256
+    function c6(v) { return v < 48 ? 0 : v < 115 ? 1 : int((v - 35) / 40) }
+    function rgb(r, g, b) {
+        r = int(r); g = int(g); b = int(b)
+        if (tc) return "\033[38;2;" r ";" g ";" b "m"
+        return "\033[38;5;" (16 + 36 * c6(r) + 6 * c6(g) + c6(b)) "m"
+    }
+    # along a ramp of stops "r g b|r g b|...", at u in [0, 1]
+    function ramp(stops, u,   S, n, k, f, a, b) {
+        n = split(stops, S, "|") - 1; if (u <= 0) u = 0; if (u >= 1) u = 0.9999
+        k = int(u * n); f = u * n - k; split(S[k + 1], a, " "); split(S[k + 2], b, " ")
+        return rgb(a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f)
+    }
+    function line(x0, y0, x1, y1,   n, k, x, y) {
+        n = int(sqrt((x1 - x0)^2 + (y1 - y0)^2) * 2) + 1
+        for (k = 0; k <= n; k++) { x = int(x0 + (x1 - x0) * k / n + 0.5); y = int(y0 + (y1 - y0) * k / n + 0.5); P[x, y] = 2; LV[x, y] = elv }
+    }
+    BEGIN {
+        split(br, B, " ")
+        C = 44; R = 14; W = C * 2; H = R * 4
+        split("0 8 2 10 12 4 14 6 3 11 1 9 15 7 13 5", BY, " ")
+        # KUBO colours (the website): blue #4a76b9 is the brand, yellow #ffcd31 the
+        # action. The cube is the logo, so blue: from its shaded side, deep, to its
+        # lit side, pale. The field: grey, a little blue near the cube.
+        if (tc) {
+            for (k = 0; k <= 10; k++) PAL[k + 1] = ramp("44 66 120|74 118 185|176 202 238", k / 10)
+            for (k = 0; k <= 5; k++) GLOW[k + 1] = ramp("52 52 58|58 70 98", k / 5)
+        } else {
+            # 256 colours: rounding a ramp lands on teal and violet, so a hand-picked one
+            split("24 24 25 25 67 67 68 68 110 111 153", Q, " "); for (k = 1; k <= 11; k++) PAL[k] = "\033[38;5;" Q[k] "m"
+            split("236 236 237 237 238 239", Q, " "); for (k = 1; k <= 6; k++) GLOW[k] = "\033[38;5;" Q[k] "m"
+        }
+        WHITE = "\033[1m" rgb(241, 238, 236); YEL = "\033[1m" rgb(255, 205, 49); GREY = rgb(128, 124, 136); DIM = rgb(78, 78, 84)
+        # cube: 8 corners, 6 faces (corner indices, in order)
+        n = 0
+        for (i = 0; i < 8; i++) { VX[i] = (i % 2) ? 1 : -1; VY[i] = (int(i / 2) % 2) ? 1 : -1; VZ[i] = (int(i / 4)) ? 1 : -1 }
+        split("0 1 3 2|4 6 7 5|0 4 5 1|2 3 7 6|0 2 6 4|1 5 7 3", FS_, "|")
+        for (f = 1; f <= 6; f++) { split(FS_[f], q, " "); for (i = 0; i < 4; i++) FC[f, i] = q[i + 1] }
+        TX = 29
+        T[5] = "KEEP"; T[6] = "SCHOOLS"; T[7] = "RUNNING"; T[10] = version; T[11] = schools
+        tilt = 0.55; cx = 25; cy = 28; sc = 13.5
+        # The intro scales the cube in while it turns a quarter into its resting
+        # pose. Then the loop: six moves, each a quarter turn about one of the
+        # cube own axes (turn right, flip forward, turn left, roll, turn right,
+        # flip back), eased, with a short rest. A quarter turn about its own axis
+        # lands the cube on itself, so every move ends where the next begins and
+        # the loop has no seam.
+        split("y 1|x 1|y -1|z 1|y 1|x -1", MV, "|"); nmv = 6; seg = int(loop / nmv); move = int(seg * 0.75)
+        base = 0.62
+        for (t = 0; t < intro + loop; t++) {
+            delete P; delete LV
+            ax = "y"; th = 0
+            if (t < intro) {
+                u = t / intro; e = u * u * (3 - 2 * u)
+                th = -1.5707963 * (1 - e)
+                s_ = sc * (0.35 + 0.65 * u * (2 - u))
+            } else {
+                s_ = sc; k = t - intro; m = int(k / seg) % nmv + 1; p = (k % seg) / move
+                if (p > 1) p = 1
+                split(MV[m], mv, " "); ax = mv[1]
+                th = mv[2] * 1.5707963 * p * p * (3 - 2 * p)
+            }
+            a = base
+            for (i = 0; i < 8; i++) {
+                # the move, about an axis of the cube itself
+                x0 = VX[i]; y0 = VY[i]; z0 = VZ[i]
+                if (ax == "y") { x1 = x0 * cos(th) + z0 * sin(th); z1 = -x0 * sin(th) + z0 * cos(th); y1 = y0 }
+                else if (ax == "x") { y1 = y0 * cos(th) - z0 * sin(th); z1 = y0 * sin(th) + z0 * cos(th); x1 = x0 }
+                else { x1 = x0 * cos(th) - y0 * sin(th); y1 = x0 * sin(th) + y0 * cos(th); z1 = z0 }
+                # then the resting pose: turned a little, seen from above
+                x = x1 * cos(a) + z1 * sin(a); z = -x1 * sin(a) + z1 * cos(a); y = y1
+                y2 = y * cos(tilt) - z * sin(tilt); z2 = y * sin(tilt) + z * cos(tilt)
+                RX[i] = x; RY[i] = y2; RZ[i] = z2
+                PX[i] = cx + x * s_; PY[i] = cy - y2 * s_; PZ[i] = z2
+            }
+            for (f = 1; f <= 6; f++) {
+                for (i = 0; i < 4; i++) { QX[f, i] = PX[FC[f, i]]; QY[f, i] = PY[FC[f, i]] }
+                # the outward normal of a cube face is its centre; facing us when z > 0
+                nx = 0; ny = 0; nz = 0
+                for (i = 0; i < 4; i++) { nx += RX[FC[f,i]] / 4; ny += RY[FC[f,i]] / 4; nz += RZ[FC[f,i]] / 4 }
+                if (nz <= 0.02) continue
+                # light from the upper left, a little in front: top bright, the sides darker
+                b = (-0.45 * nx + 0.8 * ny + 0.4 * nz)
+                shade = 0.14 + 0.8 * (b < 0 ? 0 : b)
+                if (shade > 0.95) shade = 0.95
+                minx = W; maxx = 0; miny = H; maxy = 0
+                for (i = 0; i < 4; i++) { if (QX[f,i] < minx) minx = QX[f,i]; if (QX[f,i] > maxx) maxx = QX[f,i]; if (QY[f,i] < miny) miny = QY[f,i]; if (QY[f,i] > maxy) maxy = QY[f,i] }
+                lv = int(shade * 10); if (lv > 9) lv = 9; elv = lv + 2; if (elv > 10) elv = 10
+                for (py = int(miny); py <= maxy; py++) for (px = int(minx); px <= maxx; px++)
+                    if (inside(px + 0.5, py + 0.5, f)) { P[px, py] = (shade * 16 > BY[(py % 4) * 4 + (px % 4) + 1]) ? 2 : -1; LV[px, py] = lv }
+                for (i = 0; i < 4; i++) { j = (i + 1) % 4; line(QX[f,i], QY[f,i], QX[f,j], QY[f,j]) }
+            }
+            for (r = 0; r < R; r++) {
+                out = ""; cur = ""
+                for (c = 0; c < C; c++) {
+                    if ((r in T) && c >= TX - 1 && c < TX + length(T[r]) + 1) {
+                        ch = (c >= TX && c < TX + length(T[r])) ? substr(T[r], c - TX + 1, 1) : " "
+                        col = (r >= 10) ? GREY : (r == 7 ? YEL : WHITE)
+                        if (col != cur) { out = out "\033[0m" col; cur = col }
+                        out = out ch; continue
+                    }
+                    bits = 0; cube = 0; top = -1
+                    for (dy = 0; dy < 4; dy++) for (dx = 0; dx < 2; dx++) {
+                        x = c * 2 + dx; y = r * 4 + dy; v = ((x, y) in P) ? P[x, y] : 0
+                        if (v != 0 && v != 1 && LV[x, y] > top) top = LV[x, y]
+                        if (v < 0) { cube = 1; v = 0 }
+                        else if (v == 0) {
+                            edge = (x < 2 || x > W - 3 || y < 2 || y > H - 3) ? 0.04 : 0.11
+                            if (noise(x, y, int((t < intro ? t : intro + (t - intro) % loop) / 3)) < edge) v = 1
+                        }
+                        if (v) {
+                            bit = (dy == 3) ? (dx ? 128 : 64) : (dx ? (8 * 2^dy) : 2^dy)
+                            bits += bit; if (v == 2) cube = 1
+                        }
+                    }
+                    if (cube) col = PAL[(top < 0 ? 6 : top) + 1]
+                    else {
+                        d = sqrt((c * 2 - cx)^2 + ((r * 4 - cy) * 1.1)^2) / (s_ * 3.2)
+                        g = int((1 - (d > 1 ? 1 : d)) * 6); if (g > 5) g = 5
+                        col = GLOW[g + 1]
+                    }
+                    if (col != cur) { out = out "\033[0m" col; cur = col }
+                    out = out B[bits + 1]
+                }
+                print DIM "│\033[0m  " out "\033[0m"
+            }
+            printf "\f"
+        }
+    }'
+}
+
+truecolor() { case "${COLORTERM:-}" in truecolor|24bit) return 0 ;; esac; return 1; }
+if truecolor; then
+    C_DIM=$'\033[38;2;78;78;84m'; C_GREY=$'\033[38;2;128;124;136m'; C_BLUE=$'\033[38;2;74;118;185m'; C_YEL=$'\033[38;2;255;205;49m'
+else
+    C_DIM=$'\033[38;5;239m'; C_GREY=$'\033[38;5;244m'; C_BLUE=$'\033[38;5;67m'; C_YEL=$'\033[38;5;221m'
+fi
+C_OFF=$'\033[0m'
+
+# The banner: an intro that scales the cube in, then a quarter turn that loops
+# for as long as a menu waits for a key. Frames come from awk through fd 3 and
+# are kept in FRAMES after their first showing. BELOW counts the lines printed
+# under the banner, so a frame can be drawn back in place from the menu.
+INTRO=18; LOOP=156; FRAMES=(); BELOW=0; TICK=0; SPIN=0; STTY=""
+
+restore_tty() {
+    [ -n "$STTY" ] && stty "$STTY" </dev/tty 2>/dev/null
+    printf '\033[?25h'
+}
+
+frame() {   # frame number -> FRAME
+    if [ -z "${FRAMES[$1]:-}" ]; then
+        IFS= read -r -d $'\f' "FRAMES[$1]" <&3 || true
+    fi
+    FRAME="${FRAMES[$1]}"
+}
+
+banner() {
+    local t=0
+    exec 3< <(banner_frames "$INTRO" "$LOOP" "$(schools | wc -l | tr -d ' ') schools")
+    printf '\033[?25l'; trap restore_tty EXIT; trap 'exit 130' INT TERM
+    printf '%s╭%s\n' "$C_DIM" "$C_OFF"
+    while [ "$t" -lt "$INTRO" ]; do
+        frame "$t"
+        [ "$t" -gt 0 ] && printf '\033[14A'
+        printf '%s' "$FRAME"     # each frame already ends with its line break
+        t=$((t + 1))
+        sleep 0.045
+    done
+    printf '%s│%s\n' "$C_DIM" "$C_OFF"
+    BELOW=1; TICK=0; SPIN=1
+}
+
+# The next frame of the loop, drawn over the banner from where the cursor is
+# (column 0, BELOW lines under the banner), and back. Only while the whole
+# banner is still on the screen.
+spin() {
+    [ "$SPIN" -eq 1 ] || return 0
+    local rows; rows="$(stty size </dev/tty 2>/dev/null | cut -d' ' -f1)"
+    [ -n "$rows" ] && [ $((BELOW + 15)) -lt "$rows" ] || return 0
+    frame $((INTRO + TICK))
+    if [ "$BELOW" -gt 0 ]; then printf '\033[%dA%s\033[%dB\r' $((BELOW + 14)) "$FRAME" "$BELOW"
+    else printf '\033[14A%s\r' "$FRAME"; fi
+    TICK=$(( (TICK + 1) % LOOP ))
+}
+
+# One key from the terminal, or nothing after about 45 ms; the cube turns while
+# it waits. bash 3.2 (macOS) has no fractional `read -t`, and `read -n1` sets
+# the terminal back to blocking, so the key is read with dd on a terminal set
+# to return at once.
+key() {
+    KEY=""
+    while :; do
+        KEY="$(dd bs=1 count=1 2>/dev/null </dev/tty)"
+        if [ "$KEY" = $'\033' ]; then KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"; fi
+        [ -n "$KEY" ] && return 0
+        spin
+        sleep 0.045
+    done
+}
+
+pick() {
+    local title="$1"; shift
+    local n=$# i=0 first=1
+    STTY="$(stty -g </dev/tty)"
+    stty -icanon -echo -icrnl min 0 time 0 </dev/tty
+    while :; do
+        [ "$first" -eq 1 ] || printf '\033[%dA' "$((n + 1))"
+        printf '%s◆%s  %s\n' "$C_BLUE" "$C_OFF" "$title"
+        local k=0 opt
+        for opt in "$@"; do
+            # yellow is the action colour: only the option enter would choose
+            if [ "$k" -eq "$i" ]; then printf '%s│%s  %s› ●%s %s\033[K\n' "$C_DIM" "$C_OFF" "$C_YEL" "$C_OFF" "$opt"
+            else printf '%s│%s    %s○ %s%s\033[K\n' "$C_DIM" "$C_OFF" "$C_GREY" "$opt" "$C_OFF"; fi
+            k=$((k + 1))
+        done
+        if [ "$first" -eq 1 ]; then BELOW=$((BELOW + n + 1)); first=0; fi
+        key
+        case "$KEY" in
+            $'\033[A'|$'\033OA'|k) i=$(( (i + n - 1) % n )) ;;
+            $'\033[B'|$'\033OB'|j) i=$(( (i + 1) % n )) ;;
+            q) exit 0 ;;
+            $'\r'|$'\n') stty "$STTY" </dev/tty; PICK=$i; return 0 ;;
+        esac
+    done
+}
+
+# `kubo banner`: the banner, turning until a key is pressed.
+cmd_banner() {
+    banner
+    if [ -t 0 ] && [ -t 1 ]; then
+        STTY="$(stty -g </dev/tty)"; stty -icanon -echo -icrnl min 0 time 0 </dev/tty
+        printf '%s│  any key to stop%s\n' "$C_GREY" "$C_OFF"; BELOW=2
+        key
+    fi
+}
+
+cmd_menu() {
+    local names actions
+    banner
+    need_schools
+    names=($(schools | awk '{print $1}'))
+    [ "${#names[@]}" -gt 0 ] || die "no schools in the list"
+    pick "Which school?" "${names[@]}"
+    local school="${names[$PICK]}"
+    printf '%s│%s\n' "$C_DIM" "$C_OFF"; BELOW=$((BELOW + 1))
+    actions=("status" "readiness" "settings" "backups" "deploy" "backup" "ssh")
+    pick "What for $school?" "status: version, settings, counts" "readiness: what the school still lacks" "settings: what is set, what is allowed" \
+        "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" "ssh: a shell on the server"
+    SPIN=0; exec 3<&-
+    printf '%s╰%s\n\033[?25h' "$C_DIM" "$C_OFF"
+    "cmd_${actions[$PICK]}" "$school"
+}
+
+# --- import ----------------------------------------------------------------------
+# Through KUBO's own `kubo:import` (the same rules as the import screen). A folder
+# imports every "Grade 1A (...).csv" in it, the class read from the file name;
+# a single file needs the grade and class. Nothing shows a pupil's name: the
+# previews are counts and line numbers. The lists are copied to the server for
+# the run and removed again.
+
+cmd_import() {
+    local school="$1" src="${2:-}" grade="${3:-}" class="${4:-}"
+    local files=() f base g c i n answer by dir=".kubo-import" out digest failed=0
+    local grades=() classes=() digests=()
+    lookup "$school"
+    head_ "Import into $SCHOOL  ($TARGET)"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:import "' \
+        || die "this server's KUBO has no kubo:import yet. Deploy first (kubo deploy $SCHOOL)."
+    if [ -z "$src" ]; then remote 'php artisan kubo:import'; return; fi
+
+    if [ -d "$src" ]; then
+        for f in "$src"/*.csv; do [ -f "$f" ] && files+=("$f"); done
+    elif [ -f "$src" ]; then
+        files=("$src")
+    fi
+    [ "${#files[@]}" -gt 0 ] || die "no class list at $src"
+
+    remote 'rm -rf "$HOME/$1" && mkdir -m 700 "$HOME/$1"' "$dir" || die "could not prepare the server."
+    i=0
+    for f in "${files[@]}"; do
+        base="$(basename "$f")"
+        if [ -n "$grade" ]; then g="$grade"; c="$class"
+        else
+            # "Grade 1A (Teacher).csv" -> Grade 1 / A
+            g="$(printf '%s' "$base" | sed -nE 's/^(Grade [0-9]+) ?([A-Za-z])[^A-Za-z].*/\1/p')"
+            c="$(printf '%s' "$base" | sed -nE 's/^(Grade [0-9]+) ?([A-Za-z])[^A-Za-z].*/\2/p')"
+        fi
+        [ -n "$g" ] && [ -n "$c" ] || { remote 'rm -rf "$HOME/$1"' "$dir"; die "cannot tell the class from \"$base\"; give it: kubo import $SCHOOL <file> \"Grade 1\" A"; }
+        scp -q $SSH_OPTS "$f" "$TARGET:$dir/$i.csv" || { remote 'rm -rf "$HOME/$1"' "$dir"; die "could not copy $base."; }
+        out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3"' "$dir/$i.csv" "$g" "$c")" || failed=1
+        printf '%s\n' "$out" | grep -v '^digest: '
+        digest="$(printf '%s\n' "$out" | awk '/^digest: / {print $2}')"
+        [ -n "$digest" ] || failed=1
+        grades[$i]="$g"; classes[$i]="$c"; digests[$i]="$digest"
+        i=$((i + 1))
+    done
+    n=$i
+
+    if [ "$failed" -ne 0 ]; then
+        remote 'rm -rf "$HOME/$1"' "$dir"
+        die "nothing was imported: fix the lines above first."
+    fi
+    printf '\nImport these %d class lists into %s? [y/N] ' "$n" "$SCHOOL"
+    read -r answer
+    case "$answer" in y|Y|yes|YES) ;; *) remote 'rm -rf "$HOME/$1"' "$dir"; say "Stopped. Nothing was imported."; return 1 ;; esac
+
+    by="$(id -un)@$(hostname -s)"
+    i=0
+    while [ "$i" -lt "$n" ]; do
+        remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" --apply --digest="$4" --by="$5"' \
+            "$dir/$i.csv" "${grades[$i]}" "${classes[$i]}" "${digests[$i]}" "$by" || failed=1
+        i=$((i + 1))
+    done
+    remote 'rm -rf "$HOME/$1"' "$dir"
+    [ "$failed" -eq 0 ] || die "not every list was imported (see above); running it again skips the pupils already in."
+    readiness
+}
+
+# --- teachers --------------------------------------------------------------------
+# Through KUBO's own `kubo:teachers`: one line per class, the teacher becomes
+# its class teacher, with a new account where there is none yet.
+
+cmd_teachers() {
+    local file="${2:-}" tmp=".kubo-teachers.csv" out digest answer rc
+    lookup "$1"
+    [ -f "$file" ] || die "usage: kubo teachers <school> <file>   (grade, class, first name, last name per line)"
+    head_ "Class teachers on $SCHOOL  ($TARGET)"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:teachers "' \
+        || die "this server's KUBO has no kubo:teachers yet. Deploy first (kubo deploy $SCHOOL)."
+    scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the list."
+    out="$(remote 'php artisan kubo:teachers "$HOME/$1"' "$tmp")"; rc=$?
+    printf '%s\n' "$out" | grep -v '^digest: '
+    digest="$(printf '%s\n' "$out" | awk '/^digest: / {print $2}')"
+    if [ "$rc" -ne 0 ] || [ -z "$digest" ]; then remote 'rm -f "$HOME/$1"' "$tmp"; die "nothing was changed: fix the lines above first."; fi
+    printf '\nSet these class teachers on %s? [y/N] ' "$SCHOOL"
+    read -r answer
+    case "$answer" in y|Y|yes|YES) ;; *) remote 'rm -f "$HOME/$1"' "$tmp"; say "Stopped. Nothing was changed."; return 1 ;; esac
+    remote 'php artisan kubo:teachers "$HOME/$1" --apply --digest="$2" --by="$3"; rc=$?; rm -f "$HOME/$1"; exit $rc' \
+        "$tmp" "$digest" "$(id -un)@$(hostname -s)" || die "not changed (see above)."
+    readiness
+}
+
+# --- readiness -------------------------------------------------------------------
+# KUBO's own `kubo:readiness`: what is done, what is still to do, and the gaps
+# someone wrote down until they are confirmed. Counts and class names only.
+
+has_readiness() {
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:readiness "'
+}
+
+# The list, quietly skipped on a KUBO too old to have it.
+readiness() {
+    has_readiness || return 0
+    printf '\n%sStill to do on %s%s\n' "$(printf '\033[1m')" "$SCHOOL" "$(printf '\033[0m')"
+    remote 'php artisan kubo:readiness' | grep -v '^  ok ' | cli_hints
+}
+
+# KUBO says "--confirm=<key>"; from here that is `kubo confirm <school> <key>`.
+cli_hints() { sed "s/When it is settled: --confirm=\(.*\)\$/When it is settled: kubo confirm $SCHOOL \1/"; }
+
+cmd_readiness() {
+    lookup "$1"
+    head_ "Readiness $SCHOOL  ($TARGET)"
+    reach
+    has_readiness || die "this server's KUBO has no kubo:readiness yet. Deploy first (kubo deploy $SCHOOL)."
+    remote 'php artisan kubo:readiness' | cli_hints
+}
+
+cmd_open() {
+    local key="${2:-}" note="${3:-}"
+    lookup "$1"
+    [ -n "$key" ] && [ -n "$note" ] || die "usage: kubo open <school> <key> \"what is not known yet\""
+    head_ "Write down on $SCHOOL  ($TARGET)"
+    reach
+    has_readiness || die "this server's KUBO has no kubo:readiness yet. Deploy first (kubo deploy $SCHOOL)."
+    remote 'php artisan kubo:readiness --open="$1" --note="$2" --by="$3" | grep -v "^  ok "' "$key" "$note" "$(id -un)@$(hostname -s)" | cli_hints
+}
+
+cmd_confirm() {
+    local key="${2:-}"
+    lookup "$1"
+    [ -n "$key" ] || die "usage: kubo confirm <school> <key>   (kubo readiness <school> lists the open ones)"
+    head_ "Confirm on $SCHOOL  ($TARGET)"
+    reach
+    has_readiness || die "this server's KUBO has no kubo:readiness yet. Deploy first (kubo deploy $SCHOOL)."
+    remote 'php artisan kubo:readiness --confirm="$1" --by="$2" | grep -v "^  ok "' "$key" "$(id -un)@$(hostname -s)" | cli_hints
+}
+
+# --- ssh, list -----------------------------------------------------------------
+
+cmd_ssh() {
+    lookup "$1"
+    reach
+    exec ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && exec bash -l"
+}
+
+cmd_list() {
+    need_schools
+    schools | awk '{ printf "%-12s %-40s %s\n", $1, $2, $3 }'
+}
+
+case "${1:-}" in
+    status) cmd_status "${2:-}" ;;
+    backup) cmd_backup "${2:-}" ;;
+    backups) cmd_backups "${2:-}" ;;
+    deploy) cmd_deploy "${2:-}" ;;
+    settings) cmd_settings "${2:-}" ;;
+    set)    cmd_set "${2:-}" "${3:-}" "${4:-}" ;;
+    setup)  cmd_setup "${2:-}" "${3:-}" ;;
+    import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
+    teachers) cmd_teachers "${2:-}" "${3:-}" ;;
+    readiness) cmd_readiness "${2:-}" ;;
+    open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
+    confirm) cmd_confirm "${2:-}" "${3:-}" ;;
+    ssh)    cmd_ssh "${2:-}" ;;
+    list)   cmd_list ;;
+    "") if [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
+    banner) cmd_banner ;;
+    -v|--version|version) say "kubo $KUBO_VERSION" ;;
+    -h|--help|help) usage 0 ;;
+    *) usage 1 ;;
+esac
