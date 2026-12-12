@@ -1,0 +1,31 @@
+{
+  "school": {
+    "name": "Example Lower Basic School",
+    "country": "GM",
+    "address": "Example town"
+  },
+  "year": {
+    "name": "2026-2027",
+    "start": "2026-09-14",
+    "end": "2027-07-16"
+  },
+  "classes": {
+    "Grade 1": 2,
+    "Grade 2": 2
+  },
+  "subjects": [
+    "English language",
+    "Mathematics",
+    "Science"
+  ],
+  "settings": {
+    "report_type": "book"
+  },
+  "admin": {
+    "first_name": "KUBO",
+    "last_name": "Admin"
+  },
+  "unknown": {
+    "year.dates": "Guessed from last year. Ask the head teacher."
+  }
+}

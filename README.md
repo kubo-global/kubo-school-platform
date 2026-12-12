@@ -233,6 +233,13 @@ It puts the site in maintenance mode for the switch and always lifts it again, e
 assets) never blocks a pull. The app user needs passwordless `sudo systemctl reload …` for
 php-fpm and nginx.
 
+### Looking after the school servers from your own computer
+
+[`tools/kubo`](tools/kubo/README.md) is a command for the people who look after the servers.
+Over Ziti, with your own ssh key, it shows a school's status, makes backups, deploys with a
+preview, sets up a fresh install, imports class lists and class teachers, and lists what a
+school still lacks. It runs on macOS and Linux.
+
 ### Backups & restore
 
 A headmaster downloads a full database backup (`kubo-YYYY-MM-DD-His.sql.gz`) from
