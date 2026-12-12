@@ -449,6 +449,8 @@ Route::middleware(['auth', 'permission:manage users'])->group(function () {
     Route::get('users/{user}/edit', [UserManagementController::class, 'edit'])->name('users.edit');
     Route::put('users/{user}', [UserManagementController::class, 'update'])->name('users.update');
     Route::post('users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.reset-password');
+    Route::get('users/{user}/pin', [UserManagementController::class, 'pin'])->name('users.pin');
+    Route::post('users/{user}/pin', [UserManagementController::class, 'storePin'])->name('users.pin.store');
     Route::post('users/{user}/toggle-health-access', [UserManagementController::class, 'toggleHealthAccess'])->name('users.toggle-health-access');
     Route::post('users/{user}/toggle-archive', [UserManagementController::class, 'toggleArchive'])->name('users.toggle-archive');
     Route::delete('users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');

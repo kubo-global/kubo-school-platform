@@ -5,6 +5,7 @@ namespace App\Http\Controllers\NewInterfaceControllers;
 use App\Http\Controllers\Controller;
 use App\Models\School;
 use App\Models\User;
+use App\Operations\StaffPin;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\Request;
 
@@ -172,6 +173,28 @@ class UserManagementController extends Controller
 
         return redirect()->route('users.index')
             ->with('success', "{$user->first_name} {$user->last_name} updated.");
+    }
+
+    /** The staff member types their own PIN, here, on this screen. */
+    public function pin(User $user)
+    {
+        abort_if($user->hasRole('student'), 404);
+
+        return view('pages.users.pin', ['user' => $user]);
+    }
+
+    public function storePin(Request $request, User $user)
+    {
+        abort_if($user->hasRole('student'), 404);
+        $request->validate(['pin' => 'required|string|confirmed']);
+        if ($problem = StaffPin::problem((string) $request->input('pin'))) {
+            return back()->withErrors(['pin' => $problem]);
+        }
+
+        $by = $request->user();
+        StaffPin::set($user, (string) $request->input('pin'), "user:{$by->id} {$by->first_name} {$by->last_name}");
+
+        return redirect()->route('users.index')->with('success', "{$user->first_name} can sign in with their PIN now.");
     }
 
     public function resetPassword(User $user)

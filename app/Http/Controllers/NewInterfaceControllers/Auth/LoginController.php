@@ -6,10 +6,12 @@ namespace App\Http\Controllers\NewInterfaceControllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Schoolyear;
 use App\Models\User;
+use App\Operations\StaffPin;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
@@ -58,6 +60,41 @@ class LoginController extends Controller
     public function username()
     {
         return 'id';
+    }
+
+    /**
+     * A locked account, or one whose sign-in is not set up yet, does not get
+     * as far as a password check. Every wrong try counts towards the lock:
+     * pupils share the school's network, and a six-digit PIN must not be
+     * something they can simply try their way through.
+     */
+    protected function attemptLogin(Request $request)
+    {
+        $user = User::find($request->input($this->username()));
+        if ($user && ($user->locked_at || $user->sign_in_pending)) {
+            return false;
+        }
+
+        $ok = $this->guard()->attempt($this->credentials($request), $request->boolean('remember'));
+        if ($user && ! $ok) {
+            StaffPin::wrongTry($user);
+        } elseif ($user && $user->failed_logins > 0) {
+            $user->forceFill(['failed_logins' => 0])->save();
+        }
+
+        return $ok;
+    }
+
+    protected function sendFailedLoginResponse(Request $request)
+    {
+        $user = User::find($request->input($this->username()));
+        $message = match (true) {
+            $user?->locked_at !== null => 'This account is locked after too many wrong tries. Ask the headmaster to set a new PIN with you.',
+            (bool) $user?->sign_in_pending => 'Your sign-in is not set up yet. Ask the headmaster to set it up with you.',
+            default => trans('auth.failed'),
+        };
+
+        throw ValidationException::withMessages([$this->username() => [$message]]);
     }
 
     public function showLoginForm(Request $request)

@@ -22,11 +22,15 @@ class User extends Authenticatable
      * @var array
      */
     protected $fillable = [
-        'first_name', 'last_name', 'email', 'password', 'must_change_password'
+        'first_name', 'last_name', 'email', 'password', 'must_change_password',
+        'uses_pin', 'sign_in_pending',
     ];
 
     protected $casts = [
         'must_change_password' => 'boolean',
+        'uses_pin' => 'boolean',
+        'sign_in_pending' => 'boolean',
+        'locked_at' => 'datetime',
     ];
 
     /**

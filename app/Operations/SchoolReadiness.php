@@ -84,6 +84,15 @@ class SchoolReadiness
         $teachers = User::role('teacher')->where('archived', false)->count();
         $items[] = self::item('teachers', $teachers > 0, $teachers ? "{$teachers} teacher accounts." : 'No teacher accounts yet.', 'Add the teachers under Users, then assign them to their classes.');
 
+        $pending = User::where('sign_in_pending', true)->where('archived', false)->count();
+        $items[] = $pending
+            ? self::item('sign-in', false, $pending === 1 ? '1 staff account cannot sign in yet: no PIN chosen.' : "{$pending} staff accounts cannot sign in yet: no PIN chosen.", 'With each of them at school, under Users, Set up sign-in; they type their own PIN.')
+            : self::item('sign-in', true, 'Every staff account has a way to sign in.');
+        $locked = User::whereNotNull('locked_at')->where('archived', false)->count();
+        if ($locked) {
+            $items[] = self::item('locked', false, $locked === 1 ? '1 account is locked after too many wrong tries.' : "{$locked} accounts are locked after too many wrong tries.", 'Set a new PIN with them under Users.');
+        }
+
         $firstPasswords = User::role(['admin', 'headmaster'])->where('must_change_password', true)->count();
         $items[] = $firstPasswords
             ? self::item('first-passwords', false, $firstPasswords === 1 ? '1 admin or head teacher account still has its first password.' : "{$firstPasswords} admin or head teacher accounts still have their first password.", 'Sign in and choose a new one.')

@@ -38,6 +38,11 @@
               @if($user->archived)
               <span class="text-xs text-gray-500 ml-1">(archived)</span>
               @endif
+              @if($user->locked_at)
+              <span class="ml-1 px-2 py-0.5 text-xs rounded-full bg-red-100 text-red-800">Locked</span>
+              @elseif($user->sign_in_pending)
+              <span class="ml-1 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800">No PIN yet</span>
+              @endif
             </td>
             <td class="px-4 py-3">
               @php
@@ -90,11 +95,16 @@
               @if(!$user->hasRole('student'))
               <div class="inline-flex items-center justify-end gap-x-4">
                 <a href="{{ route('users.edit', $user) }}" class="text-gray-500 hover:text-gray-700">Edit</a>
+                @if($user->sign_in_pending || $user->uses_pin || $user->locked_at)
+                <a href="{{ route('users.pin', $user) }}" class="{{ $user->sign_in_pending || $user->locked_at ? 'text-indigo-700 font-medium' : 'text-gray-500' }} hover:text-gray-700">{{ $user->sign_in_pending ? 'Set up sign-in' : 'Set a new PIN' }}</a>
+                @else
                 <form method="POST" action="{{ route('users.reset-password', $user) }}"
                       onsubmit="return confirm('Reset password for {{ $user->first_name }}?')">
                   @csrf
                   <button type="submit" class="text-gray-500 hover:text-gray-700">Reset password</button>
                 </form>
+                <a href="{{ route('users.pin', $user) }}" class="text-gray-500 hover:text-gray-700">Use a PIN</a>
+                @endif
                 <form method="POST" action="{{ route('users.toggle-archive', $user) }}"
                       onsubmit="return confirm('{{ $user->archived ? 'Restore' : 'Archive' }} {{ $user->first_name }} {{ $user->last_name }}?')">
                   @csrf
