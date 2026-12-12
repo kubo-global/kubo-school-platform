@@ -1,0 +1,6 @@
+# The real school list and school files: hostnames, and the names of real
+# people in teacher and class lists. Keep them on your own machine.
+/schools
+/schools.d/
+*.csv
+!/examples/*.csv

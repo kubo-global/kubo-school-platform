@@ -1,0 +1,4 @@
+# KUBO school servers: <name> <user@host over Ziti> <app directory>
+# Copy to ~/.config/kubo/schools (or next to kubo as "schools") and use the
+# hostnames your Ziti identity shows. The real list stays out of this repo.
+example     kubo@rpi-kubo-example      /var/www/kubo-app
