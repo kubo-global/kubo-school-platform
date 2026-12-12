@@ -656,6 +656,20 @@
     </section>
 
     <section class="mb-10">
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-1">Term mark</h2>
+      <p class="mb-3 text-xs text-gray-500">What a subject's mark on the term report is made of. With the exam alone, tests are still entered and analysed one by one, but they do not count toward the term mark, the total or the position.</p>
+      <form method="POST" action="{{ route('settings.update-term-mark') }}" class="flex items-center gap-2">
+        @csrf
+        <select name="term_mark" onchange="this.form.submit()" aria-label="Term mark"
+          class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-gray-900 focus:border-gray-900">
+          <option value="weighted" @selected(($termMark ?? 'weighted') === 'weighted')>Tests and exam, by their weights</option>
+          <option value="exam" @selected(($termMark ?? 'weighted') === 'exam')>The exam alone</option>
+        </select>
+        <noscript><button type="submit" class="px-3 py-2 text-sm text-white bg-gray-800 rounded-md">Save</button></noscript>
+      </form>
+    </section>
+
+    <section class="mb-10">
       <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-1">Grade key</h2>
       <p class="mb-3 text-xs text-gray-500">How marks map to a grade and interpretation on reports. Leave the grade range blank for a school-wide key, or set a range (e.g. 1–3, 4–6) so different grades can use different thresholds.</p>
       @php

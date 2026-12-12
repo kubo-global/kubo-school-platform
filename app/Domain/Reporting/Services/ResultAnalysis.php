@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
  *
  *  - a single period (the exam, or one test) on its raw /100 marks — the
  *    scorebook's By test view hands in the marks itself via {@see bands()};
- *  - the whole term combined (tests 25% + exam 75%) via {@see forTerm()},
+ *  - the whole term combined (tests 25% + exam 75%, or the exam alone when the
+ *    school's term mark is set to the exam) via {@see forTerm()},
  *    which is what the head teacher analyses at the end of a term and what
  *    `results:analysis` prints for every class at once.
  */
