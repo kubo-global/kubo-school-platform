@@ -153,7 +153,7 @@ class Offering extends Model
             $relation->withPivot('core');
         }
 
-        return $relation->wherePivot("term_id", $term->id);
+        return $relation->wherePivot("term_id", $term?->id);
     }
 
     /** Cached per connection — hasColumn hits information_schema, and subjects() runs per pupil. */
