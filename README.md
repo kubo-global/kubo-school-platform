@@ -179,7 +179,8 @@ php artisan serve
 `db:seed` builds a realistic demo school for local development. Tests:
 
 ```bash
-php ./vendor/bin/phpunit                                      # all
+php artisan test --parallel                                   # all, one process per core (about 10 s)
+php ./vendor/bin/phpunit                                      # all, in one process (about 25 s)
 php ./vendor/bin/phpunit tests/Feature/TermResultTest.php     # one file
 php ./vendor/bin/phpunit --filter test_method_name            # one method
 ```

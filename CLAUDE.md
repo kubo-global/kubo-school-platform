@@ -11,7 +11,10 @@ KUBO is a Laravel 13 school management platform for managing student data, test/
 ## Common Commands
 
 ```bash
-# Run all tests
+# Run all tests (one process per core; about 10 s)
+php artisan test --parallel
+
+# Run all tests in one process (about 25 s)
 php ./vendor/bin/phpunit
 
 # Run a single test file
