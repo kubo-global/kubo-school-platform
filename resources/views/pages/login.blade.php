@@ -36,7 +36,7 @@
                 @csrf
                 {{-- Type-to-search account picker — scales to schools with many staff, unlike a long dropdown. --}}
                 <div x-data="{
-                        users: {{ \Illuminate\Support\Js::from($users->map(fn ($u) => ['id' => $u->id, 'name' => trim($u->first_name.' '.$u->last_name)])->values()) }},
+                        users: {{ \Illuminate\Support\Js::from($users->map(fn ($u) => ['id' => $u->id, 'name' => trim($u->first_name.' '.$u->last_name), 'pin' => (bool) $u->uses_pin])->values()) }},
                         query: '', selectedId: '', open: false, active: 0,
                         get matches() {
                             const q = this.query.trim().toLowerCase();
@@ -50,8 +50,11 @@
                             const q = this.query.trim().toLowerCase();
                             const exact = this.users.find(u => u.name.toLowerCase() === q);
                             this.selectedId = exact ? exact.id : (this.matches.length === 1 ? this.matches[0].id : '');
+                            this.tell();
                         },
-                        pick(u) { this.query = u.name; this.selectedId = u.id; this.open = false; },
+                        pick(u) { this.query = u.name; this.selectedId = u.id; this.open = false; this.tell(); },
+                        {{-- The password field shows a number pad for staff who sign in with a PIN. --}}
+                        tell() { const u = this.users.find(u => u.id === this.selectedId); this.$dispatch('account', { pin: !!(u && u.pin) }); },
                      }"
                      @click.away="open = false" class="relative">
                     <label for="accountSearch" class="block mb-1.5 text-sm font-medium text-white/90">Your account</label>
@@ -81,9 +84,9 @@
                         </li>
                     </ul>
                 </div>
-                <div>
-                    <label for="password" class="block mb-1.5 text-sm font-medium text-white/90">Password</label>
-                    <input name="password" id="password" type="password" required
+                <div x-data="{ pin: false }" @account.window="pin = $event.detail.pin">
+                    <label for="password" class="block mb-1.5 text-sm font-medium text-white/90" x-text="pin ? 'PIN' : 'Password'">Password</label>
+                    <input name="password" id="password" type="password" required :inputmode="pin ? 'numeric' : 'text'" autocomplete="current-password"
                         class="w-full px-3.5 py-2.5 text-white border rounded-lg appearance-none bg-white/10 border-white/25 placeholder-white/60 backdrop-blur-sm focus:outline-none focus:bg-white/20 focus:border-white/60 focus:ring-2 focus:ring-white/40 transition">
                     {{-- A school has no mail to send a reset link through: whoever
                          manages the staff accounts resets it, so say who to ask. --}}
