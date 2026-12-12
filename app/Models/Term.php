@@ -14,11 +14,18 @@ class Term extends Model
     public $timestamps =false;
     protected $casts=['start' => 'datetime','end' => 'datetime','locked_at' => 'datetime'];
         
+    /**
+     * The term running today. Between two terms (a holiday) the one that ended
+     * last, so a page shows the term just finished; before any term has started,
+     * the first one. Null only when there are no terms at all.
+     */
     public static function current() : ?Term
     {
-        return Term::where('start', '<=', Carbon::now())
-            ->where('end', '<=', Carbon::now())
-            ->first();
+        $now = Carbon::now();
+
+        return Term::where('start', '<=', $now)->where('end', '>=', $now)->orderBy('start', 'desc')->first()
+            ?? Term::where('end', '<', $now)->orderBy('end', 'desc')->first()
+            ?? Term::orderBy('start')->first();
     }
 
     /**
