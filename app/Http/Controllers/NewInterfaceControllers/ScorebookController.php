@@ -199,7 +199,7 @@ class ScorebookController extends Controller
         }
 
         // Default to the term we are currently in (now within its dates); otherwise
-        // the first term. (Term::current() can't be used: it has an end<=now bug.)
+        // the first term. Not Term::current(): this stays within the class's own year.
         $now = now();
 
         return $terms->first(fn ($t) => $t->start <= $now && $t->end >= $now) ?? $terms->first();
