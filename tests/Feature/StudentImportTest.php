@@ -58,6 +58,11 @@ class StudentImportTest extends TestCase
         $component->call('confirm')->assertSet('imported', true)->assertSet('importedCount', 3);
 
         $this->assertSame($before + 3, Student::count());
+        // Same receipt as kubo:import: counts, the user, no names.
+        $receipt = \App\Models\OperationReceipt::where('operation', 'class.import')->sole();
+        $this->assertSame(3, $receipt->effect['add']);
+        $this->assertStringStartsWith("user:{$this->headmaster->id} ", $receipt->actor);
+        $this->assertStringNotContainsString('Camara', json_encode($receipt->effect));
         $this->assertSame(3, Enrollment::where('offering_id', $this->offering->id)->count());
         $sait = Student::where('first_name', 'Sait')->where('last_name', 'Camara')->first();
         $this->assertSame('M', $sait->profile?->gender); // Profile normalises gender to uppercase
