@@ -50,7 +50,7 @@ jobs:
           php artisan key:generate
 
       - name: Run tests
-        run: vendor/bin/phpunit
+        run: php artisan test --parallel
 
   # The demo school in a real browser: starts its own server and SQLite file
   # (tests/DemoBrowser/serve.sh), needs no Kolibri and no MySQL.

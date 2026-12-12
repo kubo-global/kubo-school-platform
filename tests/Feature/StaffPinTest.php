@@ -86,9 +86,14 @@ class StaffPinTest extends TestCase
     {
         StaffPin::set($this->newTeacher, '480371');
 
-        for ($i = 0; $i < StaffPin::LOCK_AFTER; $i++) {
-            $this->signIn($this->newTeacher, '000001');
-        }
+        // Every wrong try counts; the last one before the lock is set directly,
+        // so the test does not sign in ten times.
+        $this->signIn($this->newTeacher, '000001');
+        $this->signIn($this->newTeacher, '000002');
+        $this->assertSame(2, $this->newTeacher->refresh()->failed_logins);
+        $this->assertNull($this->newTeacher->locked_at);
+        $this->newTeacher->forceFill(['failed_logins' => StaffPin::LOCK_AFTER - 1])->save();
+        $this->signIn($this->newTeacher, '000003');
         $this->assertNotNull($this->newTeacher->refresh()->locked_at);
 
         // Even the right PIN does not open a locked account.
