@@ -120,6 +120,18 @@ class SchoolInstallCommandTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_the_preview_lists_what_is_not_known_yet(): void
+    {
+        $this->write($this->spec(['unknown' => ['year.dates' => 'Guessed; ask the head teacher.']]));
+
+        $this->artisan('kubo:install', ['file' => $this->file])
+            ->expectsOutputToContain('Unknown:  year.dates: Guessed; ask the head teacher.')
+            ->assertSuccessful();
+
+        $this->write($this->spec(['unknown' => ['Year Dates' => 'x']]));
+        $this->artisan('kubo:install', ['file' => $this->file])->assertFailed();
+    }
+
     public function test_bad_files_are_refused(): void
     {
         $this->write($this->spec(['classes' => ['Grade 9' => 1]]));

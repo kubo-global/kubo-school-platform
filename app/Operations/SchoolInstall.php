@@ -4,6 +4,7 @@ namespace App\Operations;
 
 use App\Models\OperationReceipt;
 use App\Models\School;
+use App\Models\User;
 use App\Support\Installer\CountryPresets;
 use App\Support\Installer\InstallerService;
 use Illuminate\Support\Facades\Validator;
@@ -50,6 +51,8 @@ class SchoolInstall
             'modules' => 'nullable|array',
             'modules.*' => 'string|in:'.implode(',', array_keys(config('modules'))),
             'settings' => 'nullable|array',
+            'unknown' => 'nullable|array',
+            'unknown.*' => 'string|max:255',
             'admin.first_name' => 'required|string|max:255',
             'admin.last_name' => 'required|string|max:255',
         ]);
@@ -66,6 +69,9 @@ class SchoolInstall
             if ($unknown) {
                 throw new InvalidArgumentException('Not a grade of this country: '.implode(', ', $unknown).'.');
             }
+        }
+        foreach (array_keys($spec['unknown'] ?? []) as $key) {
+            SchoolReadiness::validKey((string) $key);
         }
         foreach ($spec['settings'] ?? [] as $key => $value) {
             $entry = SchoolSettings::CATALOG[$key] ?? throw new InvalidArgumentException("Unknown setting '{$key}'.");
@@ -91,6 +97,9 @@ class SchoolInstall
             'modules' => $spec['modules'] ?? null,
             'settings' => $spec['settings'] ?? [],
             'admin' => ['first_name' => $spec['admin']['first_name'], 'last_name' => $spec['admin']['last_name']],
+            // What the person filling in the file did not know yet: kubo:readiness
+            // keeps listing these until each is confirmed.
+            'unknown' => $spec['unknown'] ?? [],
         ];
         $effect['digest'] = hash('sha256', json_encode(array_diff_key($effect, ['digest' => 1]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
@@ -120,6 +129,11 @@ class SchoolInstall
             'modules' => $effect['modules'],
             'admin' => $effect['admin'] + ['password' => $password],
         ]);
+
+        // The generated password is seen once, on a terminal: KUBO asks for a
+        // new one at the first sign-in.
+        User::role('admin')->where('first_name', $effect['admin']['first_name'])->where('last_name', $effect['admin']['last_name'])
+            ->update(['must_change_password' => true]);
 
         $settings = new SchoolSettings(School::firstOrFail());
         foreach ($effect['settings'] as $key => $value) {
