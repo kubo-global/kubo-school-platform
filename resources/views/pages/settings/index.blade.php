@@ -165,6 +165,7 @@
       <form method="POST" action="{{ route('settings.update-gate-by-lesson-plan') }}"
         class="p-4 bg-white border border-gray-200 rounded-lg">
         @csrf
+        <input type="hidden" name="seen" value="{{ $gateByLessonPlan ? 'on' : 'off' }}">
         <label class="flex items-start gap-3 cursor-pointer">
           <input type="checkbox" name="enabled" value="1" @checked($gateByLessonPlan)
             onchange="this.form.submit()"
@@ -617,6 +618,7 @@
       <p class="mb-3 text-xs text-gray-500">Choose how reports are produced for this school.</p>
       <form method="POST" action="{{ route('settings.update-report-type') }}" class="flex items-center gap-2">
         @csrf
+        <input type="hidden" name="seen" value="{{ $reportType ?? 'term' }}">
         <select name="report_type" onchange="this.form.submit()" aria-label="Report type"
           class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-gray-900 focus:border-gray-900">
           <option value="term" @selected(($reportType ?? 'term') === 'term')>Term report — one page per term</option>
@@ -631,6 +633,7 @@
       <p class="mb-3 text-xs text-gray-500">The one-page term card's printed format. School-specific layouts auto-fill position, average, class size and grade remarks.</p>
       <form method="POST" action="{{ route('settings.update-term-card-layout') }}" class="flex items-center gap-2">
         @csrf
+        <input type="hidden" name="seen" value="{{ $termCardLayout ?? 'default' }}">
         <select name="term_card_layout" onchange="this.form.submit()" aria-label="Term card layout"
           class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-gray-900 focus:border-gray-900">
           <option value="default" @selected(($termCardLayout ?? 'default') === 'default')>Default</option>
@@ -646,6 +649,7 @@
       <p class="mb-3 text-xs text-gray-500">How a term is split in the scorebook: loose calendar months (each marked Test or Exam by the teacher), or a fixed Test 1 / Test 2 / Exam rhythm.</p>
       <form method="POST" action="{{ route('settings.update-period-mode') }}" class="flex items-center gap-2">
         @csrf
+        <input type="hidden" name="seen" value="{{ $periodMode ?? 'months' }}">
         <select name="period_mode" onchange="this.form.submit()" aria-label="Score entry periods"
           class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-gray-900 focus:border-gray-900">
           <option value="months" @selected(($periodMode ?? 'months') === 'months')>Calendar months</option>
@@ -660,6 +664,7 @@
       <p class="mb-3 text-xs text-gray-500">What a subject's mark on the term report is made of. With the exam alone, tests are still entered and analysed one by one, but they do not count toward the term mark, the total or the position.</p>
       <form method="POST" action="{{ route('settings.update-term-mark') }}" class="flex items-center gap-2">
         @csrf
+        <input type="hidden" name="seen" value="{{ $termMark ?? 'weighted' }}">
         <select name="term_mark" onchange="this.form.submit()" aria-label="Term mark"
           class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-gray-900 focus:border-gray-900">
           <option value="weighted" @selected(($termMark ?? 'weighted') === 'weighted')>Tests and exam, by their weights</option>
