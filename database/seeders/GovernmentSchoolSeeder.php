@@ -127,12 +127,12 @@ class GovernmentSchoolSeeder extends Seeder
     /** Head last name, and one principal-teacher last name per class. */
     protected function headLastName(): string
     {
-        return 'Jaiteh';
+        return 'Faal';
     }
 
     protected function teacherLastNames(): array
     {
-        return ['Pupil', 'Example'];
+        return ['Manneh', 'Jarju'];
     }
 
     /** @return Offering[] the classes to seed, with their subject sets and rosters. */

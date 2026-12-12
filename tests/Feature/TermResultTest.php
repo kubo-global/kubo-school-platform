@@ -35,7 +35,7 @@ class TermResultTest extends TestCase
         $this->seed(GovernmentSchoolSeeder::class);
         $this->school = School::where('name', 'Example Lower Basic School')->firstOrFail();
         $this->offering = Offering::where('name', 'A')->whereHas('grade', fn ($q) => $q->where('name', 'Grade 6'))->firstOrFail();
-        $this->head = User::where('first_name', 'Mr')->where('last_name', 'Jaiteh')->firstOrFail();
+        $this->head = User::where('first_name', 'Mr')->where('last_name', 'Faal')->firstOrFail();
         $this->term2 = Term::where('name', 'Term 2')->firstOrFail();
     }
 
