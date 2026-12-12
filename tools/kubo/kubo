@@ -339,7 +339,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.4.0"
+KUBO_VERSION="0.5.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -502,7 +502,7 @@ C_OFF=$'\033[0m'
 # for as long as a menu waits for a key. Frames come from awk through fd 3 and
 # are kept in FRAMES after their first showing. BELOW counts the lines printed
 # under the banner, so a frame can be drawn back in place from the menu.
-INTRO=18; LOOP=156; FRAMES=(); BELOW=0; TICK=0; SPIN=0; STTY=""
+INTRO=18; LOOP=156; FRAMES=(); BELOW=0; TICK=0; SPIN=0; STTY=""; PICK_AT=0
 
 restore_tty() {
     [ -n "$STTY" ] && stty "$STTY" </dev/tty 2>/dev/null
@@ -562,7 +562,8 @@ key() {
 
 pick() {
     local title="$1"; shift
-    local n=$# i=0 first=1
+    local n=$# i=$PICK_AT first=1
+    PICK_AT=0
     STTY="$(stty -g </dev/tty)"
     stty -icanon -echo -icrnl min 0 time 0 </dev/tty
     while :; do
@@ -596,21 +597,82 @@ cmd_banner() {
     fi
 }
 
+# The banner plays on the first bare `kubo` of the day, when the window is tall
+# enough, and turns while you choose. Once chosen it folds into one line, so
+# what the command prints starts near the top. Later that day the menu opens
+# with that line straight away, and after a command it comes back without the
+# banner, with "leave" on enter. `kubo banner` always plays it.
+MENU_ACTIONS=("status" "readiness" "settings" "backups" "deploy" "backup" "ssh")
+MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "settings: what is set, what is allowed" \
+    "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" "ssh: a shell on the server")
+
+folded() {   # the one line the banner folds into
+    printf '%s╭%s  %sKEEP SCHOOLS%s %sRUNNING%s  %skubo %s%s\n' "$C_DIM" "$C_OFF" $'\033[1m' "$C_OFF" "$C_YEL" "$C_OFF" "$C_GREY" "$KUBO_VERSION" "$C_OFF"
+}
+
+# Clear the last <lines> lines above the cursor, if they are all still on the
+# screen; otherwise leave them (they have scrolled into the history).
+fold_up() {
+    local rows; rows="$(stty size </dev/tty 2>/dev/null | cut -d' ' -f1)"
+    [ -n "$rows" ] && [ "$1" -lt "$rows" ] || return 1
+    printf '\033[%dA\033[J' "$1"
+}
+
+BANNER_DAY="${XDG_CACHE_HOME:-$HOME/.cache}/kubo/banner-day"
+
+banner_due() {
+    local rows today
+    rows="$(stty size </dev/tty 2>/dev/null | cut -d' ' -f1)"
+    today="$(date +%Y-%m-%d)"
+    # banner, the school pick and the action pick must fit on the screen
+    [ -n "$rows" ] && [ "$rows" -ge $((15 + $1 + ${#MENU_LABELS[@]} + 5)) ] || return 1
+    [ "$(cat "$BANNER_DAY" 2>/dev/null)" != "$today" ] || return 1
+    mkdir -p "$(dirname "$BANNER_DAY")" && printf '%s\n' "$today" >"$BANNER_DAY"
+}
+
 cmd_menu() {
-    local names actions
-    banner
+    local names school act n played=0
     need_schools
     names=($(schools | awk '{print $1}'))
     [ "${#names[@]}" -gt 0 ] || die "no schools in the list"
+    if banner_due "${#names[@]}"; then
+        banner; played=1
+    else
+        printf '\033[?25l'; trap restore_tty EXIT; trap 'exit 130' INT TERM
+        folded; BELOW=0
+    fi
     pick "Which school?" "${names[@]}"
-    local school="${names[$PICK]}"
+    school="${names[$PICK]}"
     printf '%s│%s\n' "$C_DIM" "$C_OFF"; BELOW=$((BELOW + 1))
-    actions=("status" "readiness" "settings" "backups" "deploy" "backup" "ssh")
-    pick "What for $school?" "status: version, settings, counts" "readiness: what the school still lacks" "settings: what is set, what is allowed" \
-        "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" "ssh: a shell on the server"
-    SPIN=0; exec 3<&-
-    printf '%s╰%s\n\033[?25h' "$C_DIM" "$C_OFF"
-    "cmd_${actions[$PICK]}" "$school"
+    pick "What for $school?" "${MENU_LABELS[@]}"
+    act="${MENU_ACTIONS[$PICK]}"
+    if [ "$played" -eq 1 ]; then
+        SPIN=0; exec 3<&-
+        if fold_up $((15 + BELOW)); then folded; fi
+    else
+        fold_up "$BELOW" || true
+    fi
+    while :; do
+        printf '%s◆%s  %s  %s%s%s\n%s╰%s\n\033[?25h' "$C_BLUE" "$C_OFF" "$school" "$C_GREY" "$act" "$C_OFF" "$C_DIM" "$C_OFF"
+        # In a subshell: a command that stops (die) brings you back here.
+        ( "cmd_$act" "$school" ) || true
+        printf '\n'
+        n=$(( ${#MENU_LABELS[@]} + 2 ))
+        PICK_AT=$((n - 1))
+        printf '\033[?25l'
+        pick "Next, for $school?" "${MENU_LABELS[@]}" "another school" "leave"
+        fold_up $((n + 1)) || true
+        case "$PICK" in
+            $((n - 1))) printf '\033[?25h'; return 0 ;;
+            $((n - 2)))
+                pick "Which school?" "${names[@]}"
+                school="${names[$PICK]}"
+                fold_up $((${#names[@]} + 1)) || true
+                pick "What for $school?" "${MENU_LABELS[@]}"
+                fold_up $((${#MENU_LABELS[@]} + 1)) || true ;;
+        esac
+        act="${MENU_ACTIONS[$PICK]}"
+    done
 }
 
 # --- import ----------------------------------------------------------------------
