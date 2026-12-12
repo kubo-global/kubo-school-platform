@@ -39,9 +39,12 @@ return [
             'prefix' => '',
         ],
 
+        // A file, not :memory:, so RefreshDatabase migrates and seeds once per
+        // process and rolls each test back, instead of rebuilding the schema and
+        // the roles for every test. Parallel runs get a file per process.
         'testing' => [
             'driver' => 'sqlite',
-            'database' => ':memory:',
+            'database' => env('DB_TESTING_SQLITE', database_path('testing.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => false,
         ],
