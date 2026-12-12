@@ -1,0 +1,118 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\OperationReceipt;
+use App\Models\School;
+use App\Models\SchoolConfig;
+use App\Operations\SchoolSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class SchoolSettingCommandTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private School $school;
+
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->school = School::factory()->create();
+    }
+
+    private function previewDigest(string $key, string $value): string
+    {
+        return SchoolSettings::forSchool()->preview($key, $value)['digest'];
+    }
+
+    public function test_lists_settings_with_defaults(): void
+    {
+        $this->artisan('kubo:setting', ['--json' => true])
+            ->expectsOutputToContain('"term_mark":"weighted"')
+            ->assertSuccessful();
+    }
+
+    public function test_preview_writes_nothing(): void
+    {
+        $this->artisan('kubo:setting', ['key' => 'term_mark', 'value' => 'exam'])
+            ->expectsOutputToContain('term_mark: weighted -> exam')
+            ->assertSuccessful();
+
+        $this->assertFalse($this->school->fresh()->termMarkIsExamOnly());
+        $this->assertSame(0, OperationReceipt::count());
+    }
+
+    public function test_apply_with_the_preview_digest_sets_it_and_leaves_a_receipt(): void
+    {
+        $digest = $this->previewDigest('term_mark', 'exam');
+
+        $this->artisan('kubo:setting', [
+            'key' => 'term_mark', 'value' => 'exam', '--apply' => true, '--digest' => $digest, '--by' => 'tester',
+        ])->assertSuccessful();
+
+        $this->assertTrue($this->school->fresh()->termMarkIsExamOnly());
+        $receipt = OperationReceipt::sole();
+        $this->assertSame('setting.set', $receipt->operation);
+        $this->assertSame($digest, $receipt->digest);
+        $this->assertSame('tester', $receipt->actor);
+        $this->assertSame(['weighted', 'exam'], [$receipt->effect['from'], $receipt->effect['to']]);
+    }
+
+    public function test_apply_is_refused_when_the_setting_changed_since_the_preview(): void
+    {
+        $digest = $this->previewDigest('term_mark', 'exam');
+        SchoolConfig::create(['school_id' => $this->school->id, 'key' => 'term_mark', 'value' => 'exam']);
+
+        $this->artisan('kubo:setting', ['key' => 'term_mark', 'value' => 'exam', '--apply' => true, '--digest' => $digest])
+            ->expectsOutputToContain('Preview again')
+            ->assertFailed();
+        $this->assertSame(0, OperationReceipt::count());
+    }
+
+    public function test_apply_is_refused_with_another_requests_digest(): void
+    {
+        $digest = $this->previewDigest('report_type', 'book');
+
+        $this->artisan('kubo:setting', ['key' => 'term_mark', 'value' => 'exam', '--apply' => true, '--digest' => $digest])
+            ->assertFailed();
+        $this->assertFalse($this->school->fresh()->termMarkIsExamOnly());
+    }
+
+    public function test_apply_without_digest_is_refused(): void
+    {
+        $this->artisan('kubo:setting', ['key' => 'term_mark', 'value' => 'exam', '--apply' => true])
+            ->expectsOutputToContain('--apply needs --digest')
+            ->assertFailed();
+    }
+
+    public function test_unknown_keys_and_values_are_refused(): void
+    {
+        $this->artisan('kubo:setting', ['key' => 'enabled_modules', 'value' => 'x'])
+            ->expectsOutputToContain('Unknown setting')->assertFailed();
+        $this->artisan('kubo:setting', ['key' => 'term_mark', 'value' => 'average'])
+            ->expectsOutputToContain('Allowed: weighted, exam')->assertFailed();
+    }
+
+    public function test_boolean_setting_uses_on_and_off(): void
+    {
+        $digest = $this->previewDigest('gate_exercises_by_lesson_plan', 'on');
+        $this->artisan('kubo:setting', [
+            'key' => 'gate_exercises_by_lesson_plan', 'value' => 'on', '--apply' => true, '--digest' => $digest,
+        ])->assertSuccessful();
+
+        $this->assertTrue($this->school->fresh()->config('gate_exercises_by_lesson_plan'));
+        $this->assertSame('on', SchoolSettings::forSchool()->current()['gate_exercises_by_lesson_plan']);
+    }
+
+    public function test_applying_the_current_value_changes_nothing_but_is_recorded(): void
+    {
+        $digest = $this->previewDigest('term_mark', 'weighted');
+        $this->artisan('kubo:setting', ['key' => 'term_mark', 'value' => 'weighted', '--apply' => true, '--digest' => $digest])
+            ->expectsOutputToContain('(it already was)')
+            ->assertSuccessful();
+
+        $this->assertSame(0, SchoolConfig::where('key', 'term_mark')->count());
+        $this->assertFalse(OperationReceipt::sole()->effect['changes']);
+    }
+}
