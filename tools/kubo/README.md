@@ -1,0 +1,59 @@
+# kubo
+
+One command to look after the KUBO school servers from your own computer, over Ziti. It runs on macOS (its built-in bash 3.2) and on Linux.
+
+```
+kubo                       in a terminal, the banner, then pick a school and what to do
+kubo list                  the schools in your list
+kubo status <school>       reachable? version against main, settings, classes, pupils, marks
+kubo backup <school>       database dump, kept on the server and copied to ~/kubo-backups/<school>/
+kubo backups <school>      the dumps on the server; reads only
+kubo deploy <school>       preview (commits, new migrations, local changes), ask, back up, deploy.sh, check
+kubo settings <school>     the settings, their values and what is allowed
+kubo set <school> <key> <value>   preview with a digest, ask, apply that digest, with a receipt
+kubo setup <school> <file> set up a fresh install from a school file (see examples/school.json)
+kubo import <school> <folder>     every "Grade 1A (...).csv" in the folder into its class
+kubo import <school> <file> "Grade 1" A   one list into one class
+kubo teachers <school> <file>     class teachers from a list (see examples/teachers.csv)
+kubo readiness <school>    what the school still lacks before KUBO can do its work there
+kubo open <school> <key> <note>   write down something not known yet
+kubo confirm <school> <key>       it is settled
+kubo ssh <school>          a shell on the server, in the app directory
+```
+
+## Install
+
+From a checkout of this repo, so a `git pull` also updates kubo:
+
+```
+mkdir -p ~/bin ~/.config/kubo
+ln -sf "$PWD/tools/kubo/kubo" ~/bin/kubo
+cp tools/kubo/examples/schools ~/.config/kubo/schools
+```
+
+Then put your schools in `~/.config/kubo/schools`, one line each: `<name> <user@host> <app dir>`, with the hostnames your Ziti identity shows. `~/bin` must be on your PATH; if it is not, add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
+
+The school list, school files and class or teacher lists stay on your own machine. They hold hostnames and the names of real people, and this repo is public. `tools/kubo/.gitignore` keeps a `schools` file and a `schools.d/` folder next to kubo out of git.
+
+## How it works
+
+- Ziti must be on (Ziti Desktop Edge on a Mac or Windows, `ziti-edge-tunnel` on Linux), with an identity that has the school's service. kubo retries ssh a few times, because a fresh circuit often refuses the first connection. It never configures Ziti, the servers' ssh or their packages.
+- Access is your own ssh key. kubo holds no secrets. The backup reads the database password on the server from the app's `.env` and passes it in `MYSQL_PWD`, never on a command line.
+- Nothing changes before you answer `y`. Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
+- A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. Afterwards kubo checks that the server is on the commit it previewed.
+
+## Pupils and teachers
+
+`kubo import` copies the class lists to the server for the run only, in a private folder that is removed afterwards. It never prints a name; previews and receipts are counts and line numbers. Delete the lists from your machine once they are imported.
+
+`kubo teachers` makes an account for each class teacher who has none yet, without a password. Each teacher chooses a six-digit PIN at school with the headmaster, under Users, Set up sign-in.
+
+## What a school still lacks
+
+`kubo readiness <school>` lists what KUBO still lacks there: a running school year, a class teacher per class, pupils, subjects, staff who cannot sign in yet, pupils' sex and birth date, and the gaps someone wrote down. `kubo status`, `kubo setup`, `kubo import` and `kubo teachers` end with the same list.
+
+A school file can say what was not known when it was written, in `"unknown"` (see `examples/school.json`). Those stay on the list until `kubo confirm <school> <key>`. For a school that is already set up, `kubo open <school> <key> "what is not known"` writes one down.
+
+## The banner
+
+`kubo` without arguments, in a terminal, plays a short dot-matrix banner of the KUBO box and keeps it turning while you pick a school and what to do (arrow keys or j/k, enter, q to leave). Without a terminal, or with `KUBO_PLAIN=1`, it prints the usage instead. `kubo banner` shows it until a key is pressed.
