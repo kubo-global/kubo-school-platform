@@ -17,6 +17,7 @@ class SchoolConfig extends Model
     public const EXPECTED_INSTRUCTIONAL_HOURS = 'expected_instructional_hours'; // {weekday => hours}
     public const GATE_EXERCISES_BY_LESSON_PLAN = 'gate_exercises_by_lesson_plan';
     public const ENABLED_MODULES = 'enabled_modules';
+    public const BACKUP_CONTACT = 'backup_contact';                           // who to call when backups are late
 
     protected $casts = [
         'value' => 'array',

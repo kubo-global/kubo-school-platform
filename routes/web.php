@@ -377,9 +377,13 @@ Route::middleware(['auth', 'permission:view medical records'])->group(function (
 
 
 // School year rollover (admin/headmaster only)
-// Backup management (admin/headmaster)
-Route::middleware(['auth', 'permission:manage backups'])->group(function () {
+// Backups: the status is seen by the headmaster and admins (checked in the
+// controller); downloading a dump stays with whoever manages backups.
+Route::middleware('auth')->group(function () {
     Route::get('backups', [BackupController::class, 'index'])->name('backup.index');
+    Route::post('backups/contact', [BackupController::class, 'updateContact'])->name('backup.contact');
+});
+Route::middleware(['auth', 'permission:manage backups'])->group(function () {
     Route::get('backups/download', [BackupController::class, 'download'])->name('backup.download');
 });
 

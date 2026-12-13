@@ -1,74 +1,89 @@
 <x-page title="Backups">
   <div class="w-full px-4 py-8 sm:w-3/4 sm:px-0 mx-auto">
 
-    {{-- Warning banner --}}
-    @if($isOverdue)
-    <div class="p-4 mb-6 rounded-lg border-2 {{ $lastBackup ? 'bg-amber-50 border-amber-300' : 'bg-red-50 border-red-300' }}">
-      <div class="flex items-start gap-3">
-        <svg class="w-6 h-6 {{ $lastBackup ? 'text-amber-500' : 'text-red-500' }} shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/>
-        </svg>
-        <div>
-          @if($lastBackup)
-          <p class="font-semibold text-amber-800">Backup overdue</p>
-          <p class="text-sm text-amber-700 mt-1">
-            Last backup was {{ $lastBackup->created_at->diffForHumans() }} ({{ $lastBackup->created_at->format('d M Y') }}).
-            Student data, scores, and reports could be lost if the server fails.
-          </p>
+    {{-- The two copies: on the school's server, and away from the school --}}
+    @php $late = collect($copies)->where('late', true); @endphp
+    <div class="p-4 mb-6 rounded-lg border {{ $late->isNotEmpty() ? 'bg-amber-50 border-amber-300' : 'bg-green-50 border-green-200' }}">
+      <ul class="space-y-2">
+        @foreach($copies as $row)
+        <li class="flex items-start gap-3">
+          <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 {{ $row['late'] ? 'bg-amber-400' : 'bg-emerald-500' }}"></span>
+          <div>
+            <p class="text-sm font-semibold {{ $row['late'] ? 'text-amber-800' : 'text-green-700' }}">{{ \App\Support\BackupStatus::sentence($row) }}</p>
+            <p class="text-xs text-gray-600">
+              @if($row['copy'] === \App\Models\BackupLog::LOCAL)
+                Made every night on the server. It helps when something is deleted by mistake.
+              @else
+                A copy that left the server. Only this one helps if the server breaks or is stolen.
+              @endif
+              @if($row['last']) Last one {{ $row['last']->format('d M Y H:i') }}. @endif
+            </p>
+          </div>
+        </li>
+        @endforeach
+      </ul>
+      @if($late->isNotEmpty())
+        <p class="mt-4 text-sm text-amber-800">
+          @if($contact)
+            Call <span class="font-semibold">{{ $contact }}</span> and tell them which backup is late.
           @else
-          <p class="font-semibold text-red-800">No backups found</p>
-          <p class="text-sm text-red-700 mt-1">
-            This system has never been backed up. All student data, scores, and reports are at risk.
-            Download a backup now or ask your IT administrator to set up automated backups.
-          </p>
+            Tell whoever looks after the school's server which backup is late.
           @endif
-        </div>
-      </div>
+        </p>
+      @endif
     </div>
-    @else
-    <div class="p-4 mb-6 bg-green-50 border border-green-200 rounded-lg">
-      <div class="flex items-center gap-3">
-        <svg class="w-6 h-6 text-green-500 shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-        </svg>
-        <div>
-          <p class="font-semibold text-green-800">Backups up to date</p>
-          <p class="text-sm text-green-700">Last backup: {{ $lastBackup->created_at->diffForHumans() }} ({{ $lastBackup->humanSize() }})</p>
-        </div>
+
+    {{-- Whom to call --}}
+    @if($canSetContact)
+    <form method="POST" action="{{ route('backup.contact') }}" class="mb-8">
+      @csrf
+      <label for="contact" class="block text-sm font-medium text-gray-700">Who looks after the server</label>
+      <p class="text-xs text-gray-500 mb-2">Name and phone number. The school is told to call them when a backup is late.</p>
+      <div class="flex flex-wrap gap-2">
+        <input type="text" id="contact" name="contact" value="{{ old('contact', $contact) }}" maxlength="200"
+          placeholder="e.g. Robby, +220 ..." class="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-300 rounded-md">
+        <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-md hover:bg-indigo-700">Save</button>
       </div>
-    </div>
+    </form>
+    @elseif($contact)
+    <p class="mb-8 text-sm text-gray-600">Who looks after the server: <span class="font-medium">{{ $contact }}</span></p>
     @endif
 
-    {{-- Actions --}}
-    <div class="flex items-center justify-between mb-8">
-      <h2 class="text-lg font-medium text-gray-900">Backup management</h2>
+    {{-- Download: a copy away from the school, in your hands --}}
+    @if($canDownload)
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-8">
+      <p class="text-sm text-gray-600">A download is a copy away from the school too. Keep it somewhere safe: it holds every pupil's data.</p>
       <a href="{{ route('backup.download') }}"
-        class="inline-flex items-center px-4 py-2 text-sm font-semibold text-white bg-gray-800 rounded-md shadow-sm hover:bg-gray-900">
+        class="inline-flex items-center px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-md shadow-sm hover:bg-indigo-700">
         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
         </svg>
         Download backup now
       </a>
     </div>
+    @endif
 
-    {{-- Integration info for DevOps --}}
+    {{-- Integration info for whoever runs the backup jobs --}}
+    @if($canDownload)
     <details class="mb-8 border border-gray-200 rounded-lg">
       <summary class="px-4 py-3 text-sm font-medium text-gray-500 cursor-pointer select-none hover:text-gray-700">
-        For IT administrators: automated backup integration
+        For IT administrators: let backup jobs report here
       </summary>
       <div class="px-4 pb-4 border-t border-gray-200 pt-4 text-sm text-gray-600 space-y-3">
-        <p>External backup scripts can report their status to KUBO so the dashboard stays informed.</p>
-        <p><strong>Report a successful backup:</strong></p>
-        <pre class="bg-gray-100 p-3 rounded text-xs overflow-x-auto">curl -X POST {{ url('/api/backup/report') }} \
+        <p>A backup only counts here when it is reported. End each backup job with one call: <code>"copy":"local"</code> for a dump on this server, <code>"copy":"offsite"</code> once a copy has left it. From the server itself (127.0.0.1) no token is needed; from another machine, send <code>Authorization: Bearer</code> with the <code>BACKUP_REPORT_TOKEN</code> from the server's <code>.env</code>.</p>
+        <p><strong>A dump made on this server:</strong></p>
+        <pre class="bg-gray-100 p-3 rounded text-xs overflow-x-auto">curl -X POST http://127.0.0.1/api/backup/report \
   -H "Content-Type: application/json" \
-  -d '{"method":"scheduled","destination":"usb","status":"success","size_bytes":12345}'</pre>
-        <p><strong>Report a failed backup:</strong></p>
+  -d '{"method":"scheduled","destination":"/var/backups/kubo","copy":"local","status":"success","size_bytes":12345}'</pre>
+        <p><strong>A copy collected by another machine:</strong></p>
         <pre class="bg-gray-100 p-3 rounded text-xs overflow-x-auto">curl -X POST {{ url('/api/backup/report') }} \
-  -H "Content-Type: application/json" \
-  -d '{"method":"scheduled","destination":"usb","status":"failed","error":"Disk full"}'</pre>
-        <p>Add this call at the end of your backup cron script. KUBO will show warnings if no successful backup is reported within 7 days.</p>
+  -H "Authorization: Bearer $BACKUP_REPORT_TOKEN" -H "Content-Type: application/json" \
+  -d '{"method":"scheduled","destination":"backup server","copy":"offsite","status":"success","size_bytes":12345}'</pre>
+        <p><strong>A backup that failed:</strong> the same call with <code>"status":"failed","error":"Disk full"</code>.</p>
+        <p>The school is warned when there is no copy on the server for {{ \App\Support\BackupStatus::KINDS[\App\Models\BackupLog::LOCAL][1] }} days, or none away from the school for {{ \App\Support\BackupStatus::KINDS[\App\Models\BackupLog::OFFSITE][1] }} days.</p>
       </div>
     </details>
+    @endif
 
     {{-- Backup history --}}
     @if($recentLogs->isNotEmpty())
@@ -79,6 +94,7 @@
           <tr>
             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">When</th>
             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Method</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Copy</th>
             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Destination</th>
             <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
             <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Size</th>
@@ -92,6 +108,7 @@
               <span class="text-xs text-gray-500 block">{{ $log->created_at->diffForHumans() }}</span>
             </td>
             <td class="px-4 py-3 text-sm text-gray-600">{{ ucfirst($log->method) }}</td>
+            <td class="px-4 py-3 text-sm text-gray-600">{{ $log->copy === \App\Models\BackupLog::OFFSITE ? 'Away' : 'On the server' }}</td>
             <td class="px-4 py-3 text-sm text-gray-600">{{ ucfirst($log->destination) }}</td>
             <td class="px-4 py-3 text-center">
               @if($log->status === 'success')
