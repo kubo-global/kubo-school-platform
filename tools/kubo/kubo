@@ -452,29 +452,43 @@ if [ -n "$dirty" ]; then
     echo "Local changes on the server (deploy.sh discards them):"
     printf "%s\n" "$dirty" | sed "s/^/  /"
 fi
-echo "TARGET $new"
+# The digest covers this server, the commit it is on, the commit to deploy and
+# what deploy.sh would discard: a yes holds for exactly this deploy here.
+echo "server: $(hostname)"
+echo "digest: $(printf "kubo-deploy\n%s\n%s\n%s\n%s\n" "$(hostname)" "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$dirty" | sha256sum | cut -d" " -f1)"
+echo "TARGET $new $(git rev-parse origin/main)"
 '
 
 cmd_deploy() {
-    local preview new out
+    local preview new full digest now out
     lookup "$1"
     head_ "Deploy $SCHOOL  ($TARGET)"
     reach
     preview="$(remote "$PREVIEW_SCRIPT")" || die "could not prepare the deploy; nothing was changed."
-    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^TARGET ')"
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^TARGET ' | grep -v '^digest: ')"
     say "$PREVIEW"
     case "$preview" in *UP-TO-DATE*) say ""; say "Already on main. Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
     new="$(printf '%s\n' "$preview" | awk '/^TARGET / {print $2}')"
+    full="$(printf '%s\n' "$preview" | awk '/^TARGET / {print $3}')"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    now="$(remote 'git rev-parse --short HEAD')"
 
-    needs_yes "Back up, then deploy $new to $SCHOOL?"
+    # deploy.sh puts exactly the previewed commit live. A server whose deploy.sh
+    # is older deploys main as it is, and the check below says if that differs.
+    if [ -n "$digest" ]; then
+        go_ahead "$digest" "Back up, then deploy $new to $SCHOOL?"
+        DIGEST="$digest"
+    else
+        needs_yes "Back up, then deploy $new to $SCHOOL?"
+    fi
 
     backup
     head_ "Running deploy.sh"
     # With a terminal, so sudo can ask for the password to reload php-fpm.
     if [ -n "$JSON" ]; then
-        ssh $SSH_OPTS "$TARGET" "cd '$APP' && ./deploy.sh main" >&2 || die "deploy.sh failed. The site was brought back up; the backup is above."
+        ssh $SSH_OPTS "$TARGET" "cd '$APP' && ./deploy.sh main $full" >&2 || die "deploy.sh failed. The site was brought back up; the backup is above."
     else
-        ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main" || die "deploy.sh failed. The site was brought back up; the backup is above."
+        ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main $full" || die "deploy.sh failed. The site was brought back up; the backup is above."
     fi
 
     head_ "Check"
@@ -483,6 +497,10 @@ now=$(git rev-parse --short HEAD)
 echo "version: $(git log -1 --format="%h %cs %s")"
 [ "$now" = "$1" ] && echo "OK: on $1" || { echo "NOT on $1"; exit 1; }
 ' "$new")" || { say "$out"; die "the server is not on $new after deploy.sh."; }
+    # The receipt, on a KUBO that keeps one for a deploy.
+    out="$out
+$(remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:deployed " || exit 0
+php artisan kubo:deployed "$1" "$2" --digest="$3" --by="$4" ${5:+--approval="$5"}' "$now" "$new" "$digest" "$(by)" "$APPROVAL")"
     say "$out"
     result "$out" "$(done_fields)\"version\":\"$new\","
 }
@@ -568,7 +586,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.9.1"
+KUBO_VERSION="0.9.2"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1265,7 +1283,7 @@ CATALOG='list||false|no|the schools in the list
 status|<school>|false|no|reachable? version against main, settings, counts
 backup|<school>|true|no|database dump, copied to ~/kubo-backups/<school>/ (adds a copy, changes nothing)
 backups|<school>|false|no|the dumps on the server
-deploy|<school>|true|yes|preview what changes, back up, deploy main, check
+deploy|<school>|true|digest|preview what changes, back up, deploy exactly the previewed commit, check
 settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file, with a receipt

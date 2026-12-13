@@ -9,8 +9,12 @@
 #
 # Run as the app user (e.g. `kubo`) from anywhere:
 #
-#     ./deploy.sh              # deploy origin/main
-#     ./deploy.sh <branch>     # deploy a specific branch
+#     ./deploy.sh                     # deploy origin/main
+#     ./deploy.sh <branch>            # deploy a specific branch
+#     ./deploy.sh <branch> <commit>   # deploy exactly that commit, which must be on the branch
+#
+# `kubo deploy` passes the commit its preview showed, so what goes live is what
+# was approved, even if someone merged in between.
 #
 # The script is safe to re-run and always brings the site back up, even on error.
 # It prints one line per step: what changed and how long it took. What the
@@ -28,6 +32,7 @@
 set -euo pipefail
 
 BRANCH="${1:-main}"
+COMMIT="${2:-}"
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ -t 1 ]; then
@@ -74,7 +79,12 @@ code() {
     local old new
     old=$(git rev-parse --short HEAD)
     git fetch --prune origin || return
-    git reset --hard "origin/$BRANCH" || return
+    if [ -n "$COMMIT" ]; then
+        git merge-base --is-ancestor "$COMMIT" "origin/$BRANCH" || { echo "$COMMIT is not on origin/$BRANCH"; return 1; }
+        git reset --hard "$COMMIT" || return
+    else
+        git reset --hard "origin/$BRANCH" || return
+    fi
     git clean -fd public/build || return   # remove any stale, untracked built assets
     new=$(git rev-parse --short HEAD)
     if [ "$old" = "$new" ]; then
