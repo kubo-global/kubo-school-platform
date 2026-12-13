@@ -44,15 +44,19 @@ class ReportController extends Controller
         };
     }
 
+    /** Cards that print the pupil's position and the class size. */
+    private const CARDS_WITH_POSITION = ['print.termReport-swallow', 'print.termReport-albreda'];
+
     /**
-     * The extras only the Swallow card renders — position, class size, and the typed
-     * conduct/general remark per pupil (keyed by student id) — computed once for the
-     * class so a single card and a class bundle share the work. Kept out of
-     * NewTermReportRepository so that stays a pure marks-only computation.
+     * The extras some cards render (CARDS_WITH_POSITION): position, class size,
+     * and the typed conduct/general remark per pupil (keyed by student id),
+     * computed once for the class so a single card and a class bundle share the
+     * work. Kept out of NewTermReportRepository so that stays a pure marks-only
+     * computation.
      *
      * @return array{positions:\Illuminate\Support\Collection,classSize:int,remarks:\Illuminate\Support\Collection}
      */
-    private function swallowExtras(?Offering $offering, Term $term, School $school): array
+    private function cardExtras(?Offering $offering, Term $term, School $school): array
     {
         if (! $offering) {
             return ['positions' => collect(), 'classSize' => 0, 'remarks' => collect()];
@@ -100,8 +104,8 @@ class ReportController extends Controller
         $reports = $reportService->generateStudentReportPdf($termReport);
 
         $view = $this->termCardView();
-        $extra = $view === 'print.termReport-swallow'
-            ? $this->swallowExtras($enrollment->offering, $term, $school)
+        $extra = in_array($view, self::CARDS_WITH_POSITION, true)
+            ? $this->cardExtras($enrollment->offering, $term, $school)
             : [];
 
         $pdf = PDF::loadView($view, ['reports' => $reports] + $extra)->setPaper('a5');
@@ -273,8 +277,8 @@ class ReportController extends Controller
             ->filter(fn ($r) => $r['sat'] ?? true)->values();   // skip did-not-sit pupils
 
         $view = $this->termCardView();
-        $extra = $view === 'print.termReport-swallow'
-            ? $this->swallowExtras(
+        $extra = in_array($view, self::CARDS_WITH_POSITION, true)
+            ? $this->cardExtras(
                 Offering::where('schoolyear_id', $schoolyearId)->where('grade_id', $gradeId)->first(),
                 $term,
                 $school,

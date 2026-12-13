@@ -176,6 +176,40 @@ class ExamOnlyTermMarkTest extends TestCase
     }
 
     #[Test]
+    public function the_albreda_card_prints_the_position_and_the_class_size(): void
+    {
+        $this->examOnly();
+        // Invented marks. Totals: Awa 484, Binta 490, Ebrima 484 (tied with Awa).
+        $awa = $this->pupil('Awa', [88, 72, 45, 81, 96, 63, 39], testMark: 20);
+        $this->pupil('Binta', [90, 70, 50, 80, 90, 60, 50], testMark: 99);
+        $ebrima = $this->pupil('Ebrima', [80, 80, 45, 81, 96, 63, 39]);
+
+        $ranked = (new PositionService())->rankedReports($this->offering, $this->term, $this->school)->keyBy('student_id');
+        $html = view('print.termReport-albreda', [
+            'reports' => [$this->report($awa), $this->report($ebrima)],
+            'positions' => $ranked,
+            'classSize' => $ranked->count(),
+        ])->render();
+
+        // Binta first on the exam alone (her test of 99 counts for nothing); Awa and Ebrima share second.
+        $this->assertSame(2, substr_count($html, 'Position:</strong> 2'));
+        $this->assertSame(2, substr_count($html, 'No. of Students:</strong> 3'));
+    }
+
+    #[Test]
+    public function the_albreda_card_prints_through_the_print_route(): void
+    {
+        $this->examOnly();
+        SchoolConfig::create(['school_id' => $this->school->id, 'key' => SchoolConfig::TERM_CARD_LAYOUT, 'value' => 'albreda']);
+        $awa = $this->pupil('Awa', [88, 72, 45, 81, 96, 63, 39]);
+
+        $this->actingAs($this->admin)
+            ->get(route('term-report.print', [$awa->id, $this->term->id]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    #[Test]
     public function the_headmaster_sets_the_term_mark_in_settings(): void
     {
         $this->actingAs($this->headmaster)
