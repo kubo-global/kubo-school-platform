@@ -51,16 +51,15 @@
         </a>
       @endif
     @endcan
-    <a href="{{ route('backup.index') }}"
-      class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium bg-white border rounded-lg
-        {{ \App\Models\BackupLog::isOverdue(7) ? (\App\Models\BackupLog::lastSuccessful() ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-red-200 text-red-700 hover:bg-red-50') : 'border-gray-200 text-gray-500 hover:bg-gray-50' }}">
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-      @if(\App\Models\BackupLog::isOverdue(7))
-        {{ \App\Models\BackupLog::lastSuccessful() ? 'Backup overdue — '.\App\Models\BackupLog::lastSuccessful()->created_at->diffForHumans() : 'No backups yet — back up your data' }}
-      @else
-        Backed up {{ \App\Models\BackupLog::lastSuccessful()?->created_at->diffForHumans() }}
-      @endif
-    </a>
+    @if(\App\Support\BackupStatus::canSee(auth()->user()))
+      @php $backupLate = \App\Support\BackupStatus::anyLate(); @endphp
+      <a href="{{ route('backup.index') }}"
+        class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium bg-white border rounded-lg
+          {{ $backupLate ? 'border-amber-300 text-amber-800 hover:bg-amber-50' : 'border-gray-200 text-gray-500 hover:bg-gray-50' }}">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        {{ \App\Support\BackupStatus::summary() }}
+      </a>
+    @endif
     </div>
   </div>
 

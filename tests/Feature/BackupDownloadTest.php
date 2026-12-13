@@ -43,7 +43,7 @@ class BackupDownloadTest extends TestCase
         $this->assertStringContainsString('.sql.gz', $response->headers->get('content-disposition'));
 
         Process::assertRan(fn ($process) => str_contains($process->command, 'mysqldump'));
-        $this->assertDatabaseHas('backup_logs', ['status' => 'success', 'method' => 'manual', 'destination' => 'download']);
+        $this->assertDatabaseHas('backup_logs', ['status' => 'success', 'method' => 'manual', 'destination' => 'download', 'copy' => 'offsite']);
 
         Carbon::setTestNow();
         @unlink($tempPath);
