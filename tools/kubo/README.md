@@ -73,6 +73,7 @@ kubo keeps the same contract as the `bextrust` CLI, so an agent, or an app that 
 - kubo never asks without a terminal. A change previews and stops with exit 3. The answer holds the preview, its digest and `next`, the exact command to run once someone has said yes.
 - `--apply <digest>` carries out exactly that preview. kubo previews again first and refuses (exit 1) if the digest differs, and the server refuses too. `--yes` is for a person who has read the preview.
 - `--approval <ref>` puts the approval on the server's receipt, next to who applied it. With Bextrust, that is the ask a key holder said yes to.
+- A digest holds on one school's server only. Each preview names the server (`server: rpi-kubo-albreda`), and the digest covers it, so a yes for Albreda is refused on The Swallow.
 
 ```
 kubo set albreda backup_contact "Alpha, +220 ..." --json
