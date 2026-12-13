@@ -13,6 +13,9 @@
 #     ./deploy.sh <branch>     # deploy a specific branch
 #
 # The script is safe to re-run and always brings the site back up, even on error.
+# It prints one line per step: what changed and how long it took. What the
+# commands themselves print goes to storage/logs/deploy.log, and the end of it
+# is shown when a step fails.
 #
 # For the school Pis only, which are plain checkouts. The public demo on Forge
 # deploys itself on every push to main (zero-downtime releases under
@@ -27,50 +30,139 @@ set -euo pipefail
 BRANCH="${1:-main}"
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-[ -f artisan ] || { echo "error: run this from the KUBO app directory (no artisan found)."; exit 1; }
-
-# A Forge site: releases/<id> with `current` as a symlink beside a shared storage/.
-# The physical path, because `current` is that symlink and `$PWD` would hide it.
-if [[ "$(pwd -P)" == */releases/* ]] || [ -n "${FORGE_SITE_PATH:-}" ]; then
-    echo "error: this looks like a Forge site ($(pwd -P))."
-    echo "       Forge deploys it on every push to main; do not run deploy.sh here."
-    echo "       To redeploy now, use the Deploy button in Forge or push to main."
-    exit 1
+if [ -t 1 ]; then
+    TTY=1
+    C_BLUE=$'\033[38;5;67m'; C_DIM=$'\033[38;5;239m'; C_GREY=$'\033[38;5;244m'
+    C_RED=$'\033[38;5;167m'; C_BOLD=$'\033[1m'; C_OFF=$'\033[0m'
+else
+    TTY=0; C_BLUE=; C_DIM=; C_GREY=; C_RED=; C_BOLD=; C_OFF=
 fi
 
-log() { printf '\n\033[1;34m==>\033[0m %s\n' "$*"; }
+LOG=storage/logs/deploy.log
+OUT=""
+NOTE=""
 
-log "Deploying KUBO  (branch: $BRANCH, dir: $PWD)"
+bar()  { printf '%s│%s\n' "$C_DIM" "$C_OFF"; }
+line() { printf '%s│%s  %s\n' "$C_DIM" "$C_OFF" "$*"; }
 
-# Maintenance mode for the switch; always lift it again, even if a step fails.
-php artisan down --retry=15 >/dev/null 2>&1 || true
-trap 'php artisan up >/dev/null 2>&1 || true' EXIT
+# step <label> <function>: runs the function with its output in the log, and
+# prints one line for it. The function leaves a short result in NOTE.
+step() {
+    local label="$1" fn="$2" t0=$SECONDS rc=0
+    NOTE=""
+    [ "$TTY" = 1 ] && printf '%s◇%s  %-14s%s...%s' "$C_DIM" "$C_OFF" "$label" "$C_GREY" "$C_OFF"
+    printf '\n==> %s\n' "$label" >>"$LOG"
+    "$fn" >"$OUT" 2>&1 || rc=$?
+    cat "$OUT" >>"$LOG"
+    [ "$TTY" = 1 ] && printf '\r\033[K'
+    if [ "$rc" -ne 0 ]; then
+        printf '%s✗%s  %-14s%sfailed%s  %s%ss%s\n' "$C_RED" "$C_OFF" "$label" "$C_RED" "$C_OFF" "$C_GREY" $((SECONDS - t0)) "$C_OFF"
+        bar
+        grep -v '^[[:space:]]*$' "$OUT" | tail -n 20 | sed "s/^/${C_DIM}│${C_OFF}    /"
+        bar
+        line "Full output: $PWD/$LOG"
+        line "The site is brought back up."
+        exit "$rc"
+    fi
+    printf '%s●%s  %-14s%-38s %s%ss%s\n' "$C_BLUE" "$C_OFF" "$label" "$NOTE" "$C_GREY" $((SECONDS - t0)) "$C_OFF"
+}
 
-log "Fetching and resetting to origin/$BRANCH  (discards local changes)"
-git fetch --prune origin
-git reset --hard "origin/$BRANCH"
-git clean -fd public/build   # remove any stale, untracked built assets
+plural() { [ "$1" = 1 ] && echo "$1 $2" || echo "$1 ${2}s"; }
 
-log "Installing PHP dependencies (production)"
-composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
+code() {
+    local old new
+    old=$(git rev-parse --short HEAD)
+    git fetch --prune origin || return
+    git reset --hard "origin/$BRANCH" || return
+    git clean -fd public/build || return   # remove any stale, untracked built assets
+    new=$(git rev-parse --short HEAD)
+    if [ "$old" = "$new" ]; then
+        NOTE="already on $new"
+    else
+        NOTE="$old to $new, $(plural "$(git rev-list --count --no-merges "$old..$new" 2>/dev/null || echo '?')" commit)"
+    fi
+}
 
-log "Running database migrations"
-php artisan migrate --force
+packages() {
+    composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev || return
+    local n
+    n=$(grep -cE '^  - (Installing|Upgrading|Downgrading|Removing)' "$OUT" || true)
+    [ "$n" -gt 0 ] && NOTE="$(plural "$n" package) changed" || NOTE="nothing to install"
+}
 
-log "Rebuilding caches"
-php artisan optimize:clear
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-php artisan storage:link >/dev/null 2>&1 || true
+database() {
+    php artisan migrate --force || return
+    local n
+    n=$(grep -c 'DONE' "$OUT" || true)
+    [ "$n" -gt 0 ] && NOTE="$(plural "$n" migration) run" || NOTE="nothing new"
+}
 
-log "Reloading services (php-fpm clears opcache)"
-for svc in $(systemctl list-units --type=service --state=active --no-legend 'php*-fpm.service' 2>/dev/null | awk '{print $1}'); do
-    sudo systemctl reload "$svc" && echo "  reloaded $svc" || true
-done
-sudo systemctl reload nginx 2>/dev/null && echo "  reloaded nginx" || true
+caches() {
+    php artisan optimize:clear || return
+    php artisan config:cache || return
+    php artisan route:cache || return
+    php artisan view:cache || return
+    php artisan storage:link || true
+    NOTE="rebuilt"
+}
 
-php artisan up >/dev/null 2>&1 || true
-trap - EXIT
+services() {
+    local ok=() svc
+    for svc in $(systemctl list-units --type=service --state=active --no-legend 'php*-fpm.service' 2>/dev/null | awk '{print $1}'); do
+        sudo systemctl reload "$svc" && ok+=("${svc%.service}")
+    done
+    sudo systemctl reload nginx 2>/dev/null && ok+=(nginx)
+    case "${#ok[@]}" in
+        0) NOTE="nothing to reload" ;;
+        1) NOTE="${ok[0]} reloaded" ;;
+        *) NOTE="$(IFS=,; echo "${ok[*]:0:${#ok[@]}-1}" | sed 's/,/, /g') and ${ok[${#ok[@]}-1]} reloaded" ;;
+    esac
+}
 
-log "Done: $(git log --oneline -1)"
+# The newest change by a person: not a merge, not CI's asset build.
+last_change() { git log -1 --no-merges --invert-grep --grep='\[skip ci\]' --format=%s; }
+
+# All in one function, called on the last line: bash reads the whole file before
+# running any of it, so the reset below cannot change the script under its feet.
+main() {
+    [ -f artisan ] || { echo "error: run this from the KUBO app directory (no artisan found)."; exit 1; }
+
+    # A Forge site: releases/<id> with `current` as a symlink beside a shared storage/.
+    # The physical path, because `current` is that symlink and `$PWD` would hide it.
+    if [[ "$(pwd -P)" == */releases/* ]] || [ -n "${FORGE_SITE_PATH:-}" ]; then
+        echo "error: this looks like a Forge site ($(pwd -P))."
+        echo "       Forge deploys it on every push to main; do not run deploy.sh here."
+        echo "       To redeploy now, use the Deploy button in Forge or push to main."
+        exit 1
+    fi
+
+    mkdir -p storage/logs
+    printf 'deploy %s, %s\n' "$BRANCH" "$(date '+%Y-%m-%d %H:%M:%S')" >"$LOG"
+    OUT=$(mktemp)
+
+    printf '\n%s◆%s  %sKUBO deploy%s  %s%s, %s%s\n' "$C_BLUE" "$C_OFF" "$C_BOLD" "$C_OFF" "$C_GREY" "$BRANCH" "$PWD" "$C_OFF"
+    bar
+
+    # Maintenance mode for the switch; always lift it again, even if a step fails.
+    php artisan down --retry=15 >>"$LOG" 2>&1 || true
+    trap 'php artisan up >/dev/null 2>&1 || true; rm -f "$OUT"' EXIT
+
+    step "Code" code
+    step "PHP packages" packages
+    step "Database" database
+    step "Caches" caches
+
+    # sudo asks on the terminal itself; say why before it does.
+    if ! sudo -n true 2>/dev/null; then
+        line "${C_GREY}sudo asks for your password, to reload php-fpm${C_OFF}"
+        sudo -v
+    fi
+    step "Services" services
+
+    php artisan up >>"$LOG" 2>&1 || true
+    bar
+    printf '%s◆%s  %sLive on %s%s  %s  %s%ss%s\n' "$C_BLUE" "$C_OFF" "$C_BOLD" "$(git rev-parse --short HEAD)" "$C_OFF" \
+        "$(last_change | cut -c1-60)" "$C_GREY" "$SECONDS" "$C_OFF"
+}
+
+main "$@"
