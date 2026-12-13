@@ -3,13 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use Database\Seeders\RolesAndPermissionsSeeder;
+use App\Operations\SupportAccess as Operation;
 use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
+use RuntimeException;
 
 /**
  * Servicing access. Run on the school's machine (physical or SSH), this prints a
@@ -23,13 +22,22 @@ use Spatie\Permission\Models\Role;
  * work under the one the technician opens. `--path` prints only that part, for
  * `kubo support` to put the school's address in front. `--remove` takes the
  * account away again when the work is done.
+ *
+ * `--preview` shows the access with a digest, and `--apply --digest=…` gives
+ * exactly that, once (see App\Operations\SupportAccess), so someone can approve
+ * it before it is given. Every grant leaves a receipt.
  */
 class SupportAccess extends Command
 {
     protected $signature = 'kubo:support
         {--minutes=15 : How long the sign-in link stays valid}
         {--path : Print only the signed path, for a caller that adds the web address}
-        {--remove : Remove the KUBO Support account (when the work is done)}';
+        {--remove : Remove the KUBO Support account (when the work is done)}
+        {--preview : Show the access it would give, with a digest; gives nothing}
+        {--apply : Give the access; needs --digest from the preview}
+        {--digest= : The digest the preview printed}
+        {--by= : Who gives it, kept on the receipt}
+        {--approval= : The approval this apply carries out (e.g. a Bextrust ask), kept on the receipt}';
 
     protected $description = 'Print a time-limited sign-in link for KUBO Support (run on the machine while servicing).';
 
@@ -39,24 +47,36 @@ class SupportAccess extends Command
             return $this->remove();
         }
 
-        // Roles normally exist post-install; seed defensively so this never fails cold.
-        if (! Role::where('name', 'system_admin')->where('guard_name', 'web')->exists()) {
-            $this->callSilently('db:seed', ['--class' => RolesAndPermissionsSeeder::class, '--force' => true]);
+        $minutes = max(1, (int) $this->option('minutes'));
+
+        if ($this->option('preview')) {
+            $e = Operation::preview($minutes);
+            $this->line(($e['account'] === 'new' ? 'A new KUBO Support account' : 'The KUBO Support account')
+                ." (system admin and admin), with a sign-in link valid {$e['minutes']} minutes.");
+            $this->line('It can see and change everything in KUBO for this school until it is removed.');
+            $this->line("server: {$e['server']}");
+            $this->line("digest: {$e['digest']}");
+
+            return self::SUCCESS;
         }
 
-        // Created on demand (not a standing account until a technician needs it),
-        // and visible in Users afterwards so the school can see and remove it.
-        $user = User::firstOrCreate(
-            ['first_name' => 'KUBO', 'last_name' => 'Support'],
-            ['password' => bcrypt(Str::random(40)), 'archived' => false],
-        );
-        $user->update(['archived' => false]);
-        // system_admin keeps it off the login list; admin gives a working dashboard
-        // and the user/settings access a technician needs.
-        $user->syncRoles(['system_admin', 'admin']);
+        $digest = null;
+        if ($this->option('apply')) {
+            $digest = (string) $this->option('digest');
+            if ($digest === '') {
+                $this->error('--apply needs --digest from the preview.');
 
-        $minutes = max(1, (int) $this->option('minutes'));
-        $path = URL::temporarySignedRoute('support.login', now()->addMinutes($minutes), ['user' => $user->id], absolute: false);
+                return self::FAILURE;
+            }
+        }
+
+        try {
+            $path = Operation::grant($minutes, $digest, $this->option('by') ?: null, $this->option('approval') ?: null)['path'];
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         if ($this->option('path')) {
             $this->line($path);
