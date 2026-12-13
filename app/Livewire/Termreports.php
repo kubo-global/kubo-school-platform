@@ -11,7 +11,8 @@ class Termreports extends Component
 {
     public $selectedSchoolyear = 0;
     public $selectedTerm = 0;
-    public $selectedGrade = 0;
+    // A class (offering), not a grade: a grade can have several classes.
+    public $selectedOffering = 0;
     
 
     public function mount()
@@ -30,8 +31,20 @@ class Termreports extends Component
             ?? $terms->first();
         $this->selectedTerm = $current->id ?? 0;
 
-        $offering = Offering::inSchoolyear($this->selectedSchoolyear)->first();
-        $this->selectedGrade = $offering?->grade->id ?? 0;
+        $this->selectedOffering = $this->offerings->first()?->id ?? 0;
+    }
+
+    /** Classes belong to a year: another year starts on its first class. */
+    public function updatedSelectedSchoolyear()
+    {
+        unset($this->offerings);
+        $this->selectedOffering = $this->offerings->first()?->id ?? 0;
+    }
+
+    /** The selected class, only if it belongs to the selected year. */
+    private function offering(): ?Offering
+    {
+        return Offering::inSchoolyear($this->selectedSchoolyear)->find($this->selectedOffering);
     }
 
     #[Computed]
@@ -49,23 +62,27 @@ class Termreports extends Component
     #[Computed]
     public function offerings()
     {
-        return Offering::inSchoolyear($this->selectedSchoolyear)->get();
+        return Offering::inSchoolyear($this->selectedSchoolyear)->with('grade')->get()
+            ->sortBy(fn ($o) => $o->displayName(), SORT_NATURAL)->values();
     }
 
     public function generateReport()
     {
+        $offering = $this->offering();
+
+        if (! $offering) {
+            return;
+        }
+
         return $this->redirect(route('term-report.print-for-class', [
-            'schoolyearId' => $this->selectedSchoolyear,
+            'offering' => $offering->id,
             'termId' => $this->selectedTerm,
-            'gradeId' => $this->selectedGrade,
         ]));
     }
 
     public function prepareReports()
     {
-        $offering = Offering::inSchoolyear($this->selectedSchoolyear)
-            ->where('grade_id', $this->selectedGrade)
-            ->first();
+        $offering = $this->offering();
 
         if (! $offering) {
             return;
