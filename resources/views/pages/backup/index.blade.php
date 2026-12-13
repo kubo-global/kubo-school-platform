@@ -3,13 +3,13 @@
 
     {{-- The two copies: on the school's server, and away from the school --}}
     @php $late = collect($copies)->where('late', true); @endphp
-    <div class="p-4 mb-6 rounded-lg border {{ $late->isNotEmpty() ? 'bg-amber-50 border-amber-300' : 'bg-green-50 border-green-200' }}">
+    <div class="p-4 mb-6 bg-white border border-gray-200 rounded-lg">
       <ul class="space-y-2">
         @foreach($copies as $row)
         <li class="flex items-start gap-3">
-          <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 {{ $row['late'] ? 'bg-amber-400' : 'bg-emerald-500' }}"></span>
+          <svg class="mt-1.5 w-2 h-2 shrink-0 {{ $row['late'] ? 'text-brand-gold' : 'text-green-500' }}" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
           <div>
-            <p class="text-sm font-semibold {{ $row['late'] ? 'text-amber-800' : 'text-green-700' }}">{{ \App\Support\BackupStatus::sentence($row) }}</p>
+            <p class="text-sm {{ $row['late'] ? 'font-semibold text-gray-900' : 'font-medium text-gray-700' }}">{{ \App\Support\BackupStatus::sentence($row) }}</p>
             <p class="text-xs text-gray-600">
               @if($row['copy'] === \App\Models\BackupLog::LOCAL)
                 Made every night on the server. It helps when something is deleted by mistake.
@@ -23,7 +23,7 @@
         @endforeach
       </ul>
       @if($late->isNotEmpty())
-        <p class="mt-4 text-sm text-amber-800">
+        <p class="mt-4 text-sm text-gray-800">
           @if($contact)
             Call <span class="font-semibold">{{ $contact }}</span> and tell them which backup is late.
           @else
