@@ -7,7 +7,6 @@ use App\Domain\Reporting\Repositories\NewTermReportRepository;
 use App\Domain\Reporting\Services\PositionService;
 use App\Domain\Reporting\Services\ReportGeneratorService;
 use App\Models\Enrollment;
-use App\Models\Grade;
 use App\Http\Controllers\Controller;
 use App\Models\Offering;
 use App\Models\School;
@@ -44,15 +43,19 @@ class ReportController extends Controller
         };
     }
 
+    /** Cards that print the pupil's position and the class size. */
+    private const CARDS_WITH_POSITION = ['print.termReport-swallow', 'print.termReport-albreda'];
+
     /**
-     * The extras only the Swallow card renders — position, class size, and the typed
-     * conduct/general remark per pupil (keyed by student id) — computed once for the
-     * class so a single card and a class bundle share the work. Kept out of
-     * NewTermReportRepository so that stays a pure marks-only computation.
+     * The extras some cards render (CARDS_WITH_POSITION): position, class size,
+     * and the typed conduct/general remark per pupil (keyed by student id),
+     * computed once for the class so a single card and a class bundle share the
+     * work. Kept out of NewTermReportRepository so that stays a pure marks-only
+     * computation.
      *
      * @return array{positions:\Illuminate\Support\Collection,classSize:int,remarks:\Illuminate\Support\Collection}
      */
-    private function swallowExtras(?Offering $offering, Term $term, School $school): array
+    private function cardExtras(?Offering $offering, Term $term, School $school): array
     {
         if (! $offering) {
             return ['positions' => collect(), 'classSize' => 0, 'remarks' => collect()];
@@ -100,8 +103,8 @@ class ReportController extends Controller
         $reports = $reportService->generateStudentReportPdf($termReport);
 
         $view = $this->termCardView();
-        $extra = $view === 'print.termReport-swallow'
-            ? $this->swallowExtras($enrollment->offering, $term, $school)
+        $extra = in_array($view, self::CARDS_WITH_POSITION, true)
+            ? $this->cardExtras($enrollment->offering, $term, $school)
             : [];
 
         $pdf = PDF::loadView($view, ['reports' => $reports] + $extra)->setPaper('a5');
@@ -260,29 +263,29 @@ class ReportController extends Controller
         ];
     }
 
-    public function generateClassTermReport($schoolyearId, $termId, $gradeId)
+    /**
+     * Every card of one class for a term. By class, not by grade: a grade with
+     * several classes (1A to 1F) has one bundle per class.
+     */
+    public function generateClassTermReport(Offering $offering, $termId)
     {
         $term = Term::findOrFail($termId);
+        abort_unless((int) $term->schoolyear_id === (int) $offering->schoolyear_id, 404);
         $school = $this->resolveSchool();
         $reportService = new ReportGeneratorService();
 
-        $enrollments = (new Offering())->enrolledFor($schoolyearId, $gradeId);
-        $classTermReport = new ClassTermReportRepository($enrollments, $term, $school);
+        $classTermReport = new ClassTermReportRepository($offering->enrollments, $term, $school);
 
         $reports = $reportService->generateClassReportPdf($classTermReport)
             ->filter(fn ($r) => $r['sat'] ?? true)->values();   // skip did-not-sit pupils
 
         $view = $this->termCardView();
-        $extra = $view === 'print.termReport-swallow'
-            ? $this->swallowExtras(
-                Offering::where('schoolyear_id', $schoolyearId)->where('grade_id', $gradeId)->first(),
-                $term,
-                $school,
-            )
+        $extra = in_array($view, self::CARDS_WITH_POSITION, true)
+            ? $this->cardExtras($offering, $term, $school)
             : [];
 
         $pdf = PDF::loadView($view, ['reports' => $reports] + $extra)->setPaper('a5');
 
-        return $pdf->download(Grade::find($gradeId)->name . '-results.pdf');
+        return $pdf->download($offering->displayName() . '-results.pdf');
     }
 }

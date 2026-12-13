@@ -237,7 +237,7 @@ Route::middleware(['auth', 'role:headmaster|admin|teacher|assistant_coordinator'
     Route::get('termreports/overview', [ReportController::class, 'overview'])
             ->name('termreports.overview');
     
-    Route::get('/print/termreports/{schoolyearId}/{termId}/{gradeId}', [ReportController::class, 'generateClassTermReport'])
+    Route::get('/print/termreports/class/{offering}/{termId}', [ReportController::class, 'generateClassTermReport'])
             ->name('term-report.print-for-class');
 
     // National Assessment Test (NAT) deliverables — scores listing + analysis with charts

@@ -103,7 +103,7 @@
     </div>
 
     <div class="mt-4 flex flex-wrap items-center gap-2">
-      <a href="{{ route('term-report.print-for-class', [$offering->schoolyear_id, $termId, $offering->grade_id]) }}" target="_blank" rel="noopener"
+      <a href="{{ route('term-report.print-for-class', [$offering, $termId]) }}" target="_blank" rel="noopener"
         class="inline-flex items-center px-3 py-1.5 text-xs font-bold tracking-wide uppercase bg-white border border-gray-300 rounded-md text-indigo-700 hover:bg-gray-50">
         Print all reports (class)
       </a>
