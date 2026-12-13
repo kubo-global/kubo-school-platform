@@ -119,7 +119,7 @@ class ClassImport
     }
 
     /** Import exactly the previewed file into the class; errors block it all. */
-    public static function apply(string $csv, Offering $offering, string $digest, ?string $actor = null): OperationReceipt
+    public static function apply(string $csv, Offering $offering, string $digest, ?string $actor = null, ?string $approval = null): OperationReceipt
     {
         $effect = self::preview($csv, $offering);
         if (! hash_equals($effect['digest'], $digest)) {
@@ -137,6 +137,7 @@ class ClassImport
             'digest' => $effect['digest'],
             'effect' => $effect,
             'actor' => $actor,
+            'approval' => $approval,
         ]);
     }
 

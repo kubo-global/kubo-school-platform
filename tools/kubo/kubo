@@ -20,6 +20,14 @@
 #   kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
 #   kubo support <school> done remove the KUBO Support account again
 #   kubo ssh <school>          a shell on the server
+#   kubo commands [--json]     every command, what it changes and how it asks
+#
+# For agents, the same contract as the bextrust CLI: --json (or KUBO_JSON=1) gives
+# one JSON answer on stdout; exit 0 done, 1 failed, 2 usage, 3 waits for a yes,
+# 4 needs a hand. Nothing is asked without a terminal: a change previews with a
+# digest and stops with exit 3; --apply <digest> carries out exactly that preview
+# and refuses if it changed since; --yes is for a person who has read it.
+# --approval <ref> keeps the approval (e.g. a Bextrust ask) on the server's receipt.
 #
 # Ziti must be on (Ziti Desktop Edge on a Mac or Windows, ziti-edge-tunnel on Linux), with the identity and services the KUBO network
 # provides; kubo uses their hostnames as they are, checks the circuit and retries,
@@ -42,13 +50,153 @@ BACKUP_DIR="${KUBO_BACKUP_DIR:-$HOME/kubo-backups}"
 SSH_OPTS="-o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=$HOME/.ssh/kubo-%C -o ControlPersist=10m"
 TRIES="${KUBO_TRIES:-4}"
 
-say()  { printf '%s\n' "$*"; }
-head_() { printf '\n\033[1m%s\033[0m\n' "$*"; }
-die()  { printf 'kubo: %s\n' "$*" >&2; exit 1; }
+JSON="${KUBO_JSON:-}"; YES=""; APPLY=""; APPROVAL=""; COMMAND=""; CMDLINE="kubo"
+SCHOOL=""; PREVIEW=""; CLEANUP=""; DIGEST=""
+
+# A person reads lines on stdout. With --json an agent reads one JSON answer on
+# stdout, so the lines a person would see go to stderr.
+say()  { if [ -n "$JSON" ]; then printf '%s\n' "$*" >&2; else printf '%s\n' "$*"; fi; }
+head_() { if [ -n "$JSON" ]; then printf '\n%s\n' "$*" >&2; else printf '\n\033[1m%s\033[0m\n' "$*"; fi; }
+
+# Stops with an exit code to branch on, the bextrust CLI's: 0 done, 1 failed,
+# 2 usage, 3 waits for a yes, 4 needs a hand. With --json the error is
+# {"error", "hint", "exit"} on stdout; the hint is the next command to run.
+fail() {
+    local code="$1" msg="$2" hint="${3:-}"
+    if [ -n "$JSON" ]; then
+        if [ -n "$hint" ]; then
+            printf '{"error":%s,"hint":%s,"exit":%d}\n' "$(jstr "$msg")" "$(jstr "$hint")" "$code"
+        else
+            printf '{"error":%s,"exit":%d}\n' "$(jstr "$msg")" "$code"
+        fi
+    else
+        printf 'kubo: %s\n' "$msg" >&2
+        [ -z "$hint" ] || printf 'next: %s\n' "$hint" >&2
+    fi
+    exit "$code"
+}
+die() { fail 1 "$*"; }
 
 usage() {
-    sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'
-    exit "${1:-0}"
+    if [ "${1:-0}" -ne 0 ]; then
+        [ -z "$JSON" ] || fail 2 "not a kubo command line." "kubo commands --json"
+        sed -n '3,/^#$/p' "$0" | sed 's/^# \{0,1\}//' >&2
+        exit 2
+    fi
+    if [ -n "$JSON" ]; then cmd_commands; exit 0; fi
+    sed -n '3,/^# --approval/p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+}
+
+# JSON from bash 3.2 and any awk: a string, and the lines of stdin as an array.
+# Character by character, so a backslash or a quote never meets a regex.
+JSON_AWK='
+function esc(v,   out, i, c, n) {
+    out = ""; n = length(v)
+    for (i = 1; i <= n; i++) {
+        c = substr(v, i, 1)
+        if (c == "\\") out = out "\\\\"
+        else if (c == "\"") out = out "\\\""
+        else if (c in CTRL) out = out CTRL[c]
+        else out = out c
+    }
+    return "\"" out "\""
+}
+BEGIN { for (k = 1; k < 32; k++) CTRL[sprintf("%c", k)] = sprintf("\\u%04x", k); CTRL["\t"] = "\\t" }
+'
+jstr()   { printf '%s\n' "$1" | awk "$JSON_AWK"' { v = (NR > 1 ? v "\n" : "") $0 } END { print esc(v) }'; }
+jlines() { awk "$JSON_AWK"' { a = a (NR > 1 ? "," : "") esc($0) } END { print "[" a "]" }'; }
+
+# An argument as the shell reads it back, for the command to run next.
+shq() {
+    case "$1" in
+        ""|*[!A-Za-z0-9_./:@=+-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+# The answer for an agent: what a person saw, as lines, with the facts before them.
+# $1 the lines; $2 more fields, each ending in a comma.
+result() {
+    [ -n "$JSON" ] || return 0
+    printf '{"school":%s,"command":%s,%s"lines":%s}\n' "$(jstr "$SCHOOL")" "$(jstr "$COMMAND")" "${2:-}" \
+        "$(printf '%s' "$1" | jlines)"
+}
+
+# What a change carried out: done, and the digest and approval it went by.
+done_fields() {
+    printf '"done":true,'
+    [ -z "$DIGEST" ] || printf '"digest":"%s",' "$DIGEST"
+    [ -z "$APPROVAL" ] || printf '"approval":%s,' "$(jstr "$APPROVAL")"
+}
+
+# Who carries out a change, kept on the server's receipt.
+by() { printf '%s@%s' "$(id -un)" "$(hostname -s)"; }
+
+# --- previews, yes and --apply ------------------------------------------------------
+# A command that changes something shows its preview, with a digest where KUBO
+# gives one. Then:
+#   --apply <digest>  carry out exactly that preview; refused if it changed since
+#   --yes             a person who has read it says yes
+#   a terminal        kubo asks
+#   anything else     stop with exit 3, waits for a yes, saying what to run after it
+# kubo never asks without a terminal, and never waits there for an answer.
+
+# A server script that removes what the preview copied there (a list, a file).
+cleanup() { [ -z "$CLEANUP" ] || remote "$CLEANUP" >/dev/null 2>&1 || true; }
+
+ask_yes() {
+    local answer
+    printf '\n%s [y/N] ' "$1"
+    read -r answer
+    case "$answer" in y|Y|yes|YES) return 0 ;; esac
+    cleanup; say "Stopped. Nothing was changed."; exit 1
+}
+
+# After a preview with digest $1; $2 is the question for a person.
+go_ahead() {
+    if [ -n "$APPLY" ]; then
+        [ "$APPLY" = "$1" ] && return 0
+        cleanup
+        fail 1 "this is no longer what was previewed: the preview now gives digest $1. Nothing was changed." "$CMDLINE"
+    fi
+    [ -z "$YES" ] || return 0
+    if [ -z "$JSON" ] && [ -t 0 ]; then ask_yes "$2"; return 0; fi
+    cleanup
+    waits "$1"
+}
+
+# For a change KUBO gives no digest for yet: only --yes, or a person at a
+# terminal ($1 the question; without one, a person who typed it has said it).
+needs_yes() {
+    [ -z "$APPLY" ] || fail 2 "$COMMAND has no digest yet; a person who has read the preview says --yes." "$CMDLINE --yes"
+    [ -z "$YES" ] || return 0
+    if [ -z "$JSON" ] && [ -t 0 ]; then
+        [ -z "${1:-}" ] || ask_yes "$1"
+        return 0
+    fi
+    waits ""
+}
+
+# Exit 3: the preview, its digest, and what to run once someone said yes.
+waits() {
+    local next
+    if [ -n "$1" ]; then next="$CMDLINE --apply $1"; else next="$CMDLINE --yes"; fi
+    if [ -n "$JSON" ]; then
+        printf '{"school":%s,"command":%s,"changes":true,%s"preview":%s,"next":%s,"exit":3}\n' \
+            "$(jstr "$SCHOOL")" "$(jstr "$COMMAND")" "$([ -z "$1" ] || printf '"digest":"%s",' "$1")" \
+            "$(printf '%s' "$PREVIEW" | jlines)" "$(jstr "$next")"
+    else
+        printf '\nWaits for a yes. Once it is given, run exactly this:\n  %s\n' "$next" >&2
+    fi
+    exit 3
+}
+
+# With --approval, the server must be able to keep it on the receipt.
+need_approval() {
+    [ -z "$APPROVAL" ] && return 0
+    remote 'php artisan help "$1" 2>/dev/null | grep -q -- "--approval"' "$1" \
+        || fail 1 "this server's KUBO cannot keep an approval on its receipt yet. Nothing was changed." "kubo deploy $SCHOOL"
 }
 
 # --- the school list -----------------------------------------------------------
@@ -108,10 +256,10 @@ reach() {
         case "$out" in
             *"Could not resolve"*|*"nodename nor servname"*|*"Name or service not known"*)
                 rm -f "$log"
-                die "cannot resolve ${TARGET#*@}. Is $(ziti_name) on, and is this service in your identity?" ;;
+                fail 4 "cannot resolve ${TARGET#*@}. Is $(ziti_name) on, and is this service in your identity?" ;;
             *"Permission denied"*)
                 rm -f "$log"
-                die "login refused for $TARGET (wrong password, or not the right key)." ;;
+                fail 4 "login refused for $TARGET (wrong password, or not the right key)." ;;
         esac
         say "  not reachable yet ($(printf '%s' "$out" | tail -1)), try $i of $TRIES"
         i=$((i + 1))
@@ -126,9 +274,9 @@ reach() {
             say "the server is most likely off or offline at the school: power, internet, or a"
             say "data bundle that ran out. Nothing to fix from here; try again once it is back."
             say "If another school does not answer either, restart $(ziti_name)."
-            exit 1 ;;
+            fail 4 "$SCHOOL's server does not answer." "kubo status $SCHOOL" ;;
     esac
-    die "could not reach $TARGET. Check $(ziti_name) and try again."
+    fail 4 "could not reach $TARGET. Check $(ziti_name) and try again."
 }
 
 # Runs a bash script on the server, in the app directory. Extra args become $1...
@@ -181,11 +329,14 @@ echo "up since:  $(uptime -s 2>/dev/null || uptime)"
 '
 
 cmd_status() {
+    local out
     lookup "$1"
     head_ "$SCHOOL  ($TARGET)"
     reach
-    remote "$STATUS_SCRIPT"
-    readiness
+    out="$(remote "$STATUS_SCRIPT")"
+    say "$out"
+    result "$out"
+    [ -n "$JSON" ] || readiness
 }
 
 # --- backup --------------------------------------------------------------------
@@ -237,8 +388,8 @@ backup() {
     file="$local_dir/$(basename "$remote_file")"
     mkdir -p "$local_dir"
     scp -q $SSH_OPTS "$TARGET:$remote_file" "$local_dir/" || { record_backup failed 0 "" "copying the dump off the server failed"; die "the dump is on the server ($remote_file) but copying it here failed."; }
-    say "  on the server: $remote_file"
-    say "  on this Mac:   $file  ($(du -h "$file" | cut -f1 | tr -d ' '))"
+    BACKUP_LINES="$(printf '  on the server: %s\n  on this Mac:   %s  (%s)' "$remote_file" "$file" "$(du -h "$file" | cut -f1 | tr -d ' ')")"
+    say "$BACKUP_LINES"
     record_backup success "$(wc -c <"$file" | tr -d ' ')" "$(basename "$remote_file")" ""
 }
 
@@ -247,6 +398,7 @@ cmd_backup() {
     head_ "Backup $SCHOOL  ($TARGET)"
     reach
     backup
+    result "$BACKUP_LINES" "$(done_fields)"
 }
 
 # Lists, never deletes. /var/backups/kubo belongs to the network's backup job
@@ -265,10 +417,13 @@ out=$(list "$HOME/kubo-backups"); [ -n "$out" ] && printf "%s\n" "$out" | sed "s
 '
 
 cmd_backups() {
+    local out
     lookup "$1"
     head_ "Backups on $SCHOOL  ($TARGET)"
     reach
-    remote "$BACKUPS_SCRIPT"
+    out="$(remote "$BACKUPS_SCRIPT")"
+    say "$out"
+    result "$out"
 }
 
 # --- deploy --------------------------------------------------------------------
@@ -301,30 +456,35 @@ echo "TARGET $new"
 '
 
 cmd_deploy() {
-    local preview new answer
+    local preview new out
     lookup "$1"
     head_ "Deploy $SCHOOL  ($TARGET)"
     reach
     preview="$(remote "$PREVIEW_SCRIPT")" || die "could not prepare the deploy; nothing was changed."
-    printf '%s\n' "$preview" | grep -v '^TARGET '
-    case "$preview" in *UP-TO-DATE*) say ""; say "Already on main. Nothing to do."; return 0 ;; esac
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^TARGET ')"
+    say "$PREVIEW"
+    case "$preview" in *UP-TO-DATE*) say ""; say "Already on main. Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
     new="$(printf '%s\n' "$preview" | awk '/^TARGET / {print $2}')"
 
-    printf '\nBack up, then deploy %s to %s? [y/N] ' "$new" "$SCHOOL"
-    read -r answer
-    case "$answer" in y|Y|yes|YES) ;; *) say "Stopped. Nothing was changed."; return 1 ;; esac
+    needs_yes "Back up, then deploy $new to $SCHOOL?"
 
     backup
     head_ "Running deploy.sh"
     # With a terminal, so sudo can ask for the password to reload php-fpm.
-    ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main" || die "deploy.sh failed. The site was brought back up; the backup is above."
+    if [ -n "$JSON" ]; then
+        ssh $SSH_OPTS "$TARGET" "cd '$APP' && ./deploy.sh main" >&2 || die "deploy.sh failed. The site was brought back up; the backup is above."
+    else
+        ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main" || die "deploy.sh failed. The site was brought back up; the backup is above."
+    fi
 
     head_ "Check"
-    remote '
+    out="$(remote '
 now=$(git rev-parse --short HEAD)
 echo "version: $(git log -1 --format="%h %cs %s")"
-[ "$now" = "$1" ] && echo "OK: on $1" || { echo "NOT on $1" >&2; exit 1; }
-' "$new" || die "the server is not on $new after deploy.sh."
+[ "$now" = "$1" ] && echo "OK: on $1" || { echo "NOT on $1"; exit 1; }
+' "$new")" || { say "$out"; die "the server is not on $new after deploy.sh."; }
+    say "$out"
+    result "$out" "$(done_fields)\"version\":\"$new\","
 }
 
 # --- settings ------------------------------------------------------------------
@@ -334,37 +494,44 @@ echo "version: $(git log -1 --format="%h %cs %s")"
 
 has_setting_command() {
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:setting "' \
-        || die "this server's KUBO has no kubo:setting yet. Deploy first (kubo deploy $SCHOOL)."
+        || fail 1 "this server's KUBO has no kubo:setting yet. Deploy first." "kubo deploy $SCHOOL"
 }
 
 cmd_settings() {
+    local out
     lookup "$1"
     head_ "Settings $SCHOOL  ($TARGET)"
     reach
     has_setting_command
-    remote 'php artisan kubo:setting'
+    if [ -n "$JSON" ]; then
+        out="$(remote 'php artisan kubo:setting --json')" || die "could not read the settings."
+        printf '{"school":%s,"command":"settings",%s\n' "$(jstr "$SCHOOL")" "${out#\{}"
+    else
+        remote 'php artisan kubo:setting'
+    fi
 }
 
 cmd_set() {
-    local key="${2:-}" value="${3:-}" preview digest answer by
+    local key="${2:-}" value="${3:-}" preview digest out
     lookup "$1"
-    [ -n "$key" ] && [ -n "$value" ] || die "usage: kubo set <school> <key> <value> (kubo settings <school> lists them)"
+    [ -n "$key" ] && [ -n "$value" ] || fail 2 "usage: kubo set <school> <key> <value>" "kubo settings $SCHOOL"
     head_ "Set $key on $SCHOOL  ($TARGET)"
     reach
     has_setting_command
-    preview="$(remote 'php artisan kubo:setting "$1" "$2"' "$key" "$value")" || { printf '%s\n' "$preview"; die "nothing was changed."; }
-    printf '%s\n' "$preview"
+    need_approval kubo:setting
+    preview="$(remote 'php artisan kubo:setting "$1" "$2"' "$key" "$value")" || fail 1 "$preview Nothing was changed." "kubo settings $SCHOOL"
+    say "$preview"
     digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
     [ -n "$digest" ] || die "the preview gave no digest; nothing was changed."
-    case "$preview" in *"applying changes nothing"*) say ""; say "Nothing to do."; return 0 ;; esac
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
+    case "$preview" in *"applying changes nothing"*) say ""; say "Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
 
-    printf '\nApply this on %s? [y/N] ' "$SCHOOL"
-    read -r answer
-    case "$answer" in y|Y|yes|YES) ;; *) say "Stopped. Nothing was changed."; return 1 ;; esac
-
-    by="$(id -un)@$(hostname -s)"
-    remote 'php artisan kubo:setting "$1" "$2" --apply --digest="$3" --by="$4"' "$key" "$value" "$digest" "$by" \
-        || die "not applied (see above)."
+    go_ahead "$digest" "Apply this on $SCHOOL?"
+    DIGEST="$digest"
+    out="$(remote 'php artisan kubo:setting "$1" "$2" --apply --digest="$3" --by="$4" ${5:+--approval="$5"}' \
+        "$key" "$value" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not applied: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
 }
 
 # --- setup ---------------------------------------------------------------------
@@ -374,31 +541,34 @@ cmd_set() {
 # generated there and shown once.
 
 cmd_setup() {
-    local file="${2:-}" preview digest answer by tmp=".kubo-school.json"
+    local file="${2:-}" preview digest out tmp=".kubo-school.json"
     lookup "$1"
-    [ -n "$file" ] && [ -f "$file" ] || die "usage: kubo setup <school> <school file> (e.g. schools.d/$SCHOOL.json)"
+    [ -n "$file" ] && [ -f "$file" ] || fail 2 "usage: kubo setup <school> <school file> (e.g. schools.d/$SCHOOL.json)"
     head_ "Set up $SCHOOL  ($TARGET)"
     reach
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:install "' \
-        || die "this server's KUBO has no kubo:install yet. Deploy first (kubo deploy $SCHOOL)."
+        || fail 1 "this server's KUBO has no kubo:install yet. Deploy first." "kubo deploy $SCHOOL"
+    need_approval kubo:install
+    CLEANUP="rm -f \"\$HOME/$tmp\""
     scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the school file."
-    preview="$(remote 'php artisan kubo:install "$HOME/$1"' "$tmp")" || { printf '%s\n' "$preview"; remote 'rm -f "$HOME/$1"' "$tmp"; die "nothing was changed."; }
-    printf '%s\n' "$preview"
+    preview="$(remote 'php artisan kubo:install "$HOME/$1"' "$tmp")" || { cleanup; fail 1 "$preview Nothing was changed."; }
+    say "$preview"
     digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
 
-    printf '\nSet up %s like this? [y/N] ' "$SCHOOL"
-    read -r answer
-    case "$answer" in y|Y|yes|YES) ;; *) remote 'rm -f "$HOME/$1"' "$tmp"; say "Stopped. Nothing was changed."; return 1 ;; esac
-
-    by="$(id -un)@$(hostname -s)"
-    remote 'php artisan kubo:install "$HOME/$1" --apply --digest="$2" --by="$3"; rc=$?; rm -f "$HOME/$1"; exit $rc' "$tmp" "$digest" "$by" \
-        || die "not set up (see above)."
-    readiness
+    go_ahead "$digest" "Set up $SCHOOL like this?"
+    DIGEST="$digest"
+    out="$(remote 'php artisan kubo:install "$HOME/$1" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}; rc=$?; rm -f "$HOME/$1"; exit $rc' \
+        "$tmp" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not set up: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
+    [ -n "$JSON" ] || readiness
 }
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.8.3"
+KUBO_VERSION="0.9.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -854,14 +1024,17 @@ cmd_menu() {
 
 cmd_import() {
     local school="$1" src="${2:-}" grade="${3:-}" class="${4:-}"
-    local files=() f base g c i n answer by dir=".kubo-import" out digest failed=0
+    local files=() f base g c i n dir=".kubo-import" out digest all results="" failed=0
     local grades=() classes=() digests=()
     lookup "$school"
     head_ "Import into $SCHOOL  ($TARGET)"
     reach
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:import "' \
-        || die "this server's KUBO has no kubo:import yet. Deploy first (kubo deploy $SCHOOL)."
-    if [ -z "$src" ]; then remote 'php artisan kubo:import'; return; fi
+        || fail 1 "this server's KUBO has no kubo:import yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -z "$src" ]; then
+        out="$(remote 'php artisan kubo:import')"; say "$out"; result "$out"; return
+    fi
+    need_approval kubo:import
 
     if [ -d "$src" ]; then
         for f in "$src"/*.csv; do [ -f "$f" ] && files+=("$f"); done
@@ -870,6 +1043,7 @@ cmd_import() {
     fi
     [ "${#files[@]}" -gt 0 ] || die "no class list at $src"
 
+    CLEANUP="rm -rf \"\$HOME/$dir\""
     remote 'rm -rf "$HOME/$1" && mkdir -m 700 "$HOME/$1"' "$dir" || die "could not prepare the server."
     i=0
     for f in "${files[@]}"; do
@@ -880,35 +1054,42 @@ cmd_import() {
             g="$(printf '%s' "$base" | sed -nE 's/^(Grade [0-9]+) ?([A-Za-z])[^A-Za-z].*/\1/p')"
             c="$(printf '%s' "$base" | sed -nE 's/^(Grade [0-9]+) ?([A-Za-z])[^A-Za-z].*/\2/p')"
         fi
-        [ -n "$g" ] && [ -n "$c" ] || { remote 'rm -rf "$HOME/$1"' "$dir"; die "cannot tell the class from \"$base\"; give it: kubo import $SCHOOL <file> \"Grade 1\" A"; }
-        scp -q $SSH_OPTS "$f" "$TARGET:$dir/$i.csv" || { remote 'rm -rf "$HOME/$1"' "$dir"; die "could not copy $base."; }
+        [ -n "$g" ] && [ -n "$c" ] || { cleanup; fail 2 "cannot tell the class from \"$base\"; give it." "kubo import $SCHOOL <file> \"Grade 1\" A"; }
+        scp -q $SSH_OPTS "$f" "$TARGET:$dir/$i.csv" || { cleanup; die "could not copy $base."; }
         out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3"' "$dir/$i.csv" "$g" "$c")" || failed=1
-        printf '%s\n' "$out" | grep -v '^digest: '
         digest="$(printf '%s\n' "$out" | awk '/^digest: / {print $2}')"
         [ -n "$digest" ] || failed=1
+        out="$(printf '%s\n' "$out" | grep -v '^digest: ' ; true)"
+        say "$out"
+        PREVIEW="${PREVIEW:+$PREVIEW
+}$out"
         grades[$i]="$g"; classes[$i]="$c"; digests[$i]="$digest"
         i=$((i + 1))
     done
     n=$i
 
     if [ "$failed" -ne 0 ]; then
-        remote 'rm -rf "$HOME/$1"' "$dir"
-        die "nothing was imported: fix the lines above first."
+        cleanup
+        fail 1 "nothing was imported: fix the lines above first.${JSON:+ $PREVIEW}"
     fi
-    printf '\nImport these %d class lists into %s? [y/N] ' "$n" "$SCHOOL"
-    read -r answer
-    case "$answer" in y|Y|yes|YES) ;; *) remote 'rm -rf "$HOME/$1"' "$dir"; say "Stopped. Nothing was imported."; return 1 ;; esac
+    # One digest for all the lists: each list's own, with its class, in order.
+    all="$(i=0; while [ "$i" -lt "$n" ]; do printf '%s\t%s\t%s\n' "${grades[$i]}" "${classes[$i]}" "${digests[$i]}"; i=$((i + 1)); done | sha256)"
 
-    by="$(id -un)@$(hostname -s)"
+    go_ahead "$all" "Import these $n class lists into $SCHOOL?"
+    DIGEST="$all"
     i=0
     while [ "$i" -lt "$n" ]; do
-        remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" --apply --digest="$4" --by="$5"' \
-            "$dir/$i.csv" "${grades[$i]}" "${classes[$i]}" "${digests[$i]}" "$by" || failed=1
+        out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" --apply --digest="$4" --by="$5" ${6:+--approval="$6"}' \
+            "$dir/$i.csv" "${grades[$i]}" "${classes[$i]}" "${digests[$i]}" "$(by)" "$APPROVAL")" || failed=1
+        say "$out"
+        results="${results:+$results
+}$out"
         i=$((i + 1))
     done
-    remote 'rm -rf "$HOME/$1"' "$dir"
-    [ "$failed" -eq 0 ] || die "not every list was imported (see above); running it again skips the pupils already in."
-    readiness
+    cleanup
+    [ "$failed" -eq 0 ] || fail 1 "not every list was imported (see above); running it again skips the pupils already in."
+    result "$results" "$(done_fields)"
+    [ -n "$JSON" ] || readiness
 }
 
 # --- teachers --------------------------------------------------------------------
@@ -916,24 +1097,29 @@ cmd_import() {
 # its class teacher, with a new account where there is none yet.
 
 cmd_teachers() {
-    local file="${2:-}" tmp=".kubo-teachers.csv" out digest answer rc
+    local file="${2:-}" tmp=".kubo-teachers.csv" out digest rc
     lookup "$1"
-    [ -f "$file" ] || die "usage: kubo teachers <school> <file>   (grade, class, first name, last name per line)"
+    [ -f "$file" ] || fail 2 "usage: kubo teachers <school> <file>   (grade, class, first name, last name per line)"
     head_ "Class teachers on $SCHOOL  ($TARGET)"
     reach
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:teachers "' \
-        || die "this server's KUBO has no kubo:teachers yet. Deploy first (kubo deploy $SCHOOL)."
+        || fail 1 "this server's KUBO has no kubo:teachers yet. Deploy first." "kubo deploy $SCHOOL"
+    need_approval kubo:teachers
+    CLEANUP="rm -f \"\$HOME/$tmp\""
     scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the list."
     out="$(remote 'php artisan kubo:teachers "$HOME/$1"' "$tmp")"; rc=$?
-    printf '%s\n' "$out" | grep -v '^digest: '
+    PREVIEW="$(printf '%s\n' "$out" | grep -v '^digest: ')"
+    say "$PREVIEW"
     digest="$(printf '%s\n' "$out" | awk '/^digest: / {print $2}')"
-    if [ "$rc" -ne 0 ] || [ -z "$digest" ]; then remote 'rm -f "$HOME/$1"' "$tmp"; die "nothing was changed: fix the lines above first."; fi
-    printf '\nSet these class teachers on %s? [y/N] ' "$SCHOOL"
-    read -r answer
-    case "$answer" in y|Y|yes|YES) ;; *) remote 'rm -f "$HOME/$1"' "$tmp"; say "Stopped. Nothing was changed."; return 1 ;; esac
-    remote 'php artisan kubo:teachers "$HOME/$1" --apply --digest="$2" --by="$3"; rc=$?; rm -f "$HOME/$1"; exit $rc' \
-        "$tmp" "$digest" "$(id -un)@$(hostname -s)" || die "not changed (see above)."
-    readiness
+    if [ "$rc" -ne 0 ] || [ -z "$digest" ]; then cleanup; fail 1 "nothing was changed: fix the lines above first.${JSON:+ $PREVIEW}"; fi
+
+    go_ahead "$digest" "Set these class teachers on $SCHOOL?"
+    DIGEST="$digest"
+    out="$(remote 'php artisan kubo:teachers "$HOME/$1" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}; rc=$?; rm -f "$HOME/$1"; exit $rc' \
+        "$tmp" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not changed: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
+    [ -n "$JSON" ] || readiness
 }
 
 # --- readiness -------------------------------------------------------------------
@@ -955,31 +1141,41 @@ readiness() {
 cli_hints() { sed "s/When it is settled: --confirm=\(.*\)\$/When it is settled: kubo confirm $SCHOOL \1/"; }
 
 cmd_readiness() {
+    local out
     lookup "$1"
     head_ "Readiness $SCHOOL  ($TARGET)"
     reach
-    has_readiness || die "this server's KUBO has no kubo:readiness yet. Deploy first (kubo deploy $SCHOOL)."
-    remote 'php artisan kubo:readiness' | cli_hints
+    has_readiness || fail 1 "this server's KUBO has no kubo:readiness yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -n "$JSON" ]; then
+        out="$(remote 'php artisan kubo:readiness --json')" || die "could not read the readiness list."
+        printf '{"school":%s,"command":"readiness","items":%s}\n' "$(jstr "$SCHOOL")" "$out"
+    else
+        remote 'php artisan kubo:readiness' | cli_hints
+    fi
 }
 
 cmd_open() {
-    local key="${2:-}" note="${3:-}"
+    local key="${2:-}" note="${3:-}" out
     lookup "$1"
-    [ -n "$key" ] && [ -n "$note" ] || die "usage: kubo open <school> <key> \"what is not known yet\""
+    [ -n "$key" ] && [ -n "$note" ] || fail 2 "usage: kubo open <school> <key> \"what is not known yet\""
     head_ "Write down on $SCHOOL  ($TARGET)"
     reach
-    has_readiness || die "this server's KUBO has no kubo:readiness yet. Deploy first (kubo deploy $SCHOOL)."
-    remote 'php artisan kubo:readiness --open="$1" --note="$2" --by="$3" | grep -v "^  ok "' "$key" "$note" "$(id -un)@$(hostname -s)" | cli_hints
+    has_readiness || fail 1 "this server's KUBO has no kubo:readiness yet. Deploy first." "kubo deploy $SCHOOL"
+    out="$(remote 'php artisan kubo:readiness --open="$1" --note="$2" --by="$3" | grep -v "^  ok "' "$key" "$note" "$(by)" | cli_hints)"
+    say "$out"
+    result "$out" "$(done_fields)"
 }
 
 cmd_confirm() {
-    local key="${2:-}"
+    local key="${2:-}" out
     lookup "$1"
-    [ -n "$key" ] || die "usage: kubo confirm <school> <key>   (kubo readiness <school> lists the open ones)"
+    [ -n "$key" ] || fail 2 "usage: kubo confirm <school> <key>" "kubo readiness $SCHOOL"
     head_ "Confirm on $SCHOOL  ($TARGET)"
     reach
-    has_readiness || die "this server's KUBO has no kubo:readiness yet. Deploy first (kubo deploy $SCHOOL)."
-    remote 'php artisan kubo:readiness --confirm="$1" --by="$2" | grep -v "^  ok "' "$key" "$(id -un)@$(hostname -s)" | cli_hints
+    has_readiness || fail 1 "this server's KUBO has no kubo:readiness yet. Deploy first." "kubo deploy $SCHOOL"
+    out="$(remote 'php artisan kubo:readiness --confirm="$1" --by="$2" | grep -v "^  ok "' "$key" "$(by)" | cli_hints)"
+    say "$out"
+    result "$out" "$(done_fields)"
 }
 
 # --- support ---------------------------------------------------------------------
@@ -993,33 +1189,38 @@ has_support_path() {
 }
 
 cmd_support() {
-    local path
+    local path lines
     lookup "$1"
-    [ -n "$WEB" ] || die "no web address for $SCHOOL. Add it as a fourth column in $KUBO_SCHOOLS (e.g. https://$SCHOOL.example)."
+    [ -n "$WEB" ] || fail 1 "no web address for $SCHOOL. Add it as a fourth column in $KUBO_SCHOOLS (e.g. https://$SCHOOL.example)."
     head_ "Support sign-in on $SCHOOL  ($TARGET)"
     reach
-    has_support_path || die "this server's KUBO cannot give a link for this computer yet. Deploy first (kubo deploy $SCHOOL)."
+    has_support_path || fail 1 "this server's KUBO cannot give a link for this computer yet. Deploy first." "kubo deploy $SCHOOL"
+    # It gives access to the school's data: an agent needs a yes for it.
+    PREVIEW="A KUBO Support account on $SCHOOL, and a sign-in link for it, valid 15 minutes."
+    needs_yes ""
     path="$(remote 'php artisan kubo:support --path' | tail -1)"
     case "$path" in /support/login/*) ;; *) die "no link came back: $path" ;; esac
+    lines="$(printf 'Open this in your browser within 15 minutes, exactly as it is:\n\n  %s\n\nIt signs you in as KUBO Support. When you are done: kubo support %s done' "$WEB$path" "$SCHOOL")"
     say ""
-    say "Open this in your browser within 15 minutes, exactly as it is:"
-    say ""
-    say "  $WEB$path"
-    say ""
-    say "It signs you in as KUBO Support. When you are done: kubo support $SCHOOL done"
+    say "$lines"
+    result "$lines" "$(done_fields)\"link\":$(jstr "$WEB$path"),"
 }
 
 cmd_support_done() {
+    local out
     lookup "$1"
     head_ "Remove KUBO Support on $SCHOOL  ($TARGET)"
     reach
     has_support_path || die "this server's KUBO cannot do this yet. Remove the KUBO Support user under Users, or deploy first."
-    remote 'php artisan kubo:support --remove'
+    out="$(remote 'php artisan kubo:support --remove')"
+    say "$out"
+    result "$out" "$(done_fields)"
 }
 
 # --- ssh, list -----------------------------------------------------------------
 
 cmd_ssh() {
+    [ -z "$JSON" ] || fail 2 "kubo ssh is a shell for a person at a terminal."
     lookup "$1"
     reach
     exec ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && exec bash -l"
@@ -1027,8 +1228,75 @@ cmd_ssh() {
 
 cmd_list() {
     need_schools
+    if [ -n "$JSON" ]; then
+        printf '{"schools":['
+        schools | while read -r name target app web; do
+            printf '%s{"school":%s,"target":%s,"app":%s,"web":%s}' "$([ -z "${sep:-}" ] || printf ,)" \
+                "$(jstr "$name")" "$(jstr "$target")" "$(jstr "$app")" "$(jstr "$web")"
+            sep=1
+        done
+        printf ']}\n'
+        return
+    fi
     schools | awk '{ printf "%-12s %-40s %s\n", $1, $2, $3 }'
 }
+
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+
+# Every command: its arguments, whether it changes something, and how it asks:
+# digest (preview, then --apply <digest>), yes (--yes, or a person at a
+# terminal), no (it only adds or reads), person (a terminal only).
+CATALOG='list||false|no|the schools in the list
+status|<school>|false|no|reachable? version against main, settings, counts
+backup|<school>|true|no|database dump, copied to ~/kubo-backups/<school>/ (adds a copy, changes nothing)
+backups|<school>|false|no|the dumps on the server
+deploy|<school>|true|yes|preview what changes, back up, deploy main, check
+settings|<school>|false|no|the settings, their values and what is allowed
+set|<school> <key> <value>|true|digest|a setting, with a receipt
+setup|<school> <file>|true|digest|a fresh install from a school file, with a receipt
+import|<school> [<folder or file> [<grade> <class>]]|true|digest|class lists; previews show counts and line numbers, never names
+teachers|<school> <file>|true|digest|class teachers from a list, accounts where needed
+readiness|<school>|false|no|what the school still lacks
+open|<school> <key> <note>|true|no|write down something not known yet
+confirm|<school> <key>|true|no|a gap written down is settled
+support|<school>|true|yes|a KUBO Support account and a sign-in link, 15 minutes
+support done|<school>|true|no|remove the KUBO Support account
+ssh|<school>|false|person|a shell on the server
+commands||false|no|this list
+version||false|no|the version of kubo'
+
+cmd_commands() {
+    if [ -z "$JSON" ]; then
+        printf '%s\n' "$CATALOG" | awk -F'|' '{ printf "%-13s %-8s %s\n", $1, $4, $5 }'
+        return
+    fi
+    printf '{"version":%s,"commands":' "$(jstr "$KUBO_VERSION")"
+    printf '%s\n' "$CATALOG" | awk -F'|' "$JSON_AWK"'
+        { c = c (NR > 1 ? "," : "") "{\"name\":" esc($1) ",\"args\":" esc($2) ",\"changes\":" $3 ",\"asks\":" esc($4) ",\"summary\":" esc($5) "}" }
+        END { printf "[%s]", c }'
+    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt"}'
+    printf ',"exit_codes":{"0":"done or fine","1":"failed","2":"usage","3":"waits for a yes","4":"something needs a hand"}'
+    printf ',"environment":{"KUBO_JSON":"1 for --json everywhere","KUBO_SCHOOLS":"the school list","KUBO_BACKUP_DIR":"where backups are copied","KUBO_TRIES":"tries to reach a server"}}\n'
+}
+
+# Flags anywhere on the line; the rest are the command and its arguments.
+ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --json) JSON=1 ;;
+        --yes) YES=1 ;;
+        --apply) [ $# -ge 2 ] || fail 2 "--apply needs the digest from the preview."; APPLY="$2"; shift ;;
+        --apply=*) APPLY="${1#--apply=}" ;;
+        --approval) [ $# -ge 2 ] || fail 2 "--approval needs a reference."; APPROVAL="$2"; shift ;;
+        --approval=*) APPROVAL="${1#--approval=}" ;;
+        --) shift; while [ $# -gt 0 ]; do ARGS+=("$1"); shift; done; break ;;
+        *) ARGS+=("$1") ;;
+    esac
+    shift
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+for a in "$@"; do CMDLINE="$CMDLINE $(shq "$a")"; done
+COMMAND="${1:-}"; [ "${1:-}" = support ] && [ "${3:-}" = done ] && COMMAND="support done"
 
 case "${1:-}" in
     status) cmd_status "${2:-}" ;;
@@ -1043,12 +1311,13 @@ case "${1:-}" in
     readiness) cmd_readiness "${2:-}" ;;
     open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
     confirm) cmd_confirm "${2:-}" "${3:-}" ;;
-    support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 1; cmd_support "${2:-}"; fi ;;
+    support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
     ssh)    cmd_ssh "${2:-}" ;;
     list)   cmd_list ;;
-    "") if [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
-    banner) cmd_banner ;;
-    -v|--version|version) say "kubo $KUBO_VERSION" ;;
+    commands) cmd_commands ;;
+    "") if [ -z "$JSON" ] && [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
+    banner) [ -z "$JSON" ] || fail 2 "the banner is for a person at a terminal."; cmd_banner ;;
+    -v|--version|version) if [ -n "$JSON" ]; then printf '{"version":%s}\n' "$(jstr "$KUBO_VERSION")"; else say "kubo $KUBO_VERSION"; fi ;;
     -h|--help|help) usage 0 ;;
-    *) usage 1 ;;
+    *) usage 2 ;;
 esac
