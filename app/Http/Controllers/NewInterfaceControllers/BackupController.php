@@ -24,8 +24,10 @@ class BackupController extends Controller
         return view('pages.backup.index', [
             'copies' => BackupStatus::copies(),
             'contact' => BackupStatus::contact(),
-            'recentLogs' => BackupLog::latest()->latest('id')->take(20)->get(),
-            'canDownload' => $request->user()->can('manage backups'),
+            // The headmaster sees the two copies and whom to call; the list, the
+            // download and the IT notes are for whoever looks after the server.
+            'managesBackups' => $managesBackups = $request->user()->can('manage backups'),
+            'recentLogs' => $managesBackups ? BackupLog::latest()->latest('id')->take(20)->get() : collect(),
             'canSetContact' => $request->user()->can('manage settings') || $request->user()->can('manage backups'),
         ]);
     }
