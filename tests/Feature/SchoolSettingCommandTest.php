@@ -149,4 +149,18 @@ class SchoolSettingCommandTest extends TestCase
         $this->artisan('kubo:setting', ['key' => 'backup_contact', 'value' => str_repeat('x', 201)])
             ->assertFailed();
     }
+
+    public function test_the_receipt_keeps_the_approval_the_apply_carries_out(): void
+    {
+        $digest = $this->previewDigest('term_mark', 'exam');
+
+        $this->artisan('kubo:setting', [
+            'key' => 'term_mark', 'value' => 'exam', '--apply' => true, '--digest' => $digest,
+            '--by' => 'agent@mac', '--approval' => 'bextrust:ask-7f3a',
+        ])->assertSuccessful();
+
+        $receipt = OperationReceipt::sole();
+        $this->assertSame('agent@mac', $receipt->actor);
+        $this->assertSame('bextrust:ask-7f3a', $receipt->approval);
+    }
 }

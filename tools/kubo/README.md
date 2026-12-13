@@ -41,7 +41,7 @@ The school list, school files and class or teacher lists stay on your own machin
 
 - Ziti must be on (Ziti Desktop Edge on a Mac or Windows, `ziti-edge-tunnel` on Linux), with an identity that has the school's service. kubo retries ssh a few times, because a fresh circuit often refuses the first connection. It never configures Ziti, the servers' ssh or their packages.
 - Access is your own ssh key. kubo holds no secrets. The backup reads the database password on the server from the app's `.env` and passes it in `MYSQL_PWD`, never on a command line.
-- Nothing changes before you answer `y`. Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
+- Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
 - A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
 - A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. Afterwards kubo checks that the server is on the commit it previewed.
 
@@ -62,6 +62,32 @@ A school file can say what was not known when it was written, in `"unknown"` (se
 `kubo support <school>` makes a hidden "KUBO Support" account on the server, if there is none, and prints a sign-in link for it that works for 15 minutes. The server signs the link with its own key; the web address in front is the school's from your list, so the link opens from your computer over Ziti. Open it as it is printed: a link with anything changed after the address is refused. The account is admin on that school and does not show on the sign-in list.
 
 `kubo support <school> done` removes the account again. When something the account did still points to it (a backup it ran, for example), it is kept but closed: archived, with no roles and a password nobody knows, and no link signs it in any more.
+
+## For agents
+
+kubo keeps the same contract as the `bextrust` CLI, so an agent, or an app that speaks that contract, can run it and someone can approve each change on their phone.
+
+- `--json` (or `KUBO_JSON=1`) gives one JSON answer on stdout. The lines a person would see go to stderr.
+- `kubo commands --json` lists every command, whether it changes something, and how it asks: `digest`, `yes`, `no` or `person`.
+- Exit codes: `0` done or fine, `1` failed, `2` usage, `3` waits for a yes, `4` something needs a hand (a school's server that does not answer, Ziti off).
+- kubo never asks without a terminal. A change previews and stops with exit 3. The answer holds the preview, its digest and `next`, the exact command to run once someone has said yes.
+- `--apply <digest>` carries out exactly that preview. kubo previews again first and refuses (exit 1) if the digest differs, and the server refuses too. `--yes` is for a person who has read the preview.
+- `--approval <ref>` puts the approval on the server's receipt, next to who applied it. With Bextrust, that is the ask a key holder said yes to.
+
+```
+kubo set albreda backup_contact "Alpha, +220 ..." --json
+  exit 3: {"digest": "e6f8...", "preview": ["backup_contact: none -> Alpha, +220 ..."], "next": "kubo set albreda backup_contact 'Alpha, +220 ...' --apply e6f8..."}
+bextrust ask ...        a key holder says yes to that preview and digest
+kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <ask> --json
+  exit 0: {"done": true, "digest": "e6f8...", "approval": "<ask>", "lines": ["Applied: ... Receipt 12."]}
+```
+
+- `set`, `setup`, `import` and `teachers` go by a digest. For `import`, the digest covers every class list together.
+- `deploy` and `support` have no digest yet, so they need `--yes`.
+- `status` and `backups` answer with their lines, and `settings` and `readiness` with their fields.
+- `ssh` and the menu are for a person only.
+- The answer to `setup` holds the first account's password, once, as a person would see it. `import` previews counts and line numbers, never a pupil's name.
+- The ssh login is yours, with your own key. If the key asks for a touch or a passphrase, an agent cannot give it: run one `kubo status <school>` yourself first. The login stays open for 10 minutes.
 
 ## The menu
 
