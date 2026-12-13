@@ -17,6 +17,8 @@
 #   kubo readiness <school>    what the school still lacks before KUBO can do its work there
 #   kubo open <school> <key> <note>   write down something not known yet (e.g. year.dates)
 #   kubo confirm <school> <key>       it is settled
+#   kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
+#   kubo support <school> done remove the KUBO Support account again
 #   kubo ssh <school>          a shell on the server
 #
 # Ziti must be on (Ziti Desktop Edge on a Mac or Windows, ziti-edge-tunnel on Linux), with the identity and services the KUBO network
@@ -45,12 +47,14 @@ head_() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die()  { printf 'kubo: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
 # --- the school list -----------------------------------------------------------
-# One school per line: <name> <user@host> <app dir>. '#' starts a comment.
+# One school per line: <name> <user@host> <app dir> [<web address>]. '#' starts
+# a comment. Without a web address, an ssh host rpi.<school>... gives
+# https://<school>... (the KUBO network names them so).
 
 # Called in the main shell before schools is piped: a die inside a pipe would
 # only end the subshell, and kubo would carry on with an empty list.
@@ -60,7 +64,7 @@ need_schools() {
 
 schools() {
     need_schools
-    sed -e 's/#.*//' "$KUBO_SCHOOLS" | awk 'NF >= 3 { print $1, $2, $3 }'
+    sed -e 's/#.*//' "$KUBO_SCHOOLS" | awk 'NF >= 3 { print $1, $2, $3, $4 }'
 }
 
 # Sets TARGET and APP for a school name, or stops.
@@ -72,6 +76,11 @@ lookup() {
     [ -n "$line" ] || die "unknown school '$1' (kubo list)"
     TARGET="$(printf '%s' "$line" | awk '{print $2}')"
     APP="$(printf '%s' "$line" | awk '{print $3}')"
+    WEB="$(printf '%s' "$line" | awk '{print $4}')"
+    if [ -z "$WEB" ]; then
+        case "${TARGET#*@}" in rpi.*) WEB="https://${TARGET#*@rpi.}" ;; esac
+    fi
+    WEB="${WEB%/}"
     SCHOOL="$1"
 }
 
@@ -349,7 +358,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.6.0"
+KUBO_VERSION="0.7.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -696,9 +705,10 @@ cmd_banner() {
 # key away (r). Leaving gives the terminal back as it was, with every answer of
 # the visit printed into it to scroll back to and copy. `kubo banner` always
 # plays the banner, in the terminal itself.
-MENU_ACTIONS=("status" "readiness" "settings" "backups" "deploy" "backup" "ssh")
+MENU_ACTIONS=("status" "readiness" "settings" "backups" "deploy" "backup" "support" "support_done" "ssh")
 MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "settings: what is set, what is allowed" \
-    "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" "ssh: a shell on the server")
+    "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" \
+    "support: a sign-in link, 15 minutes" "support done: remove the support account" "ssh: a shell on the server")
 
 folded() {   # the one line the banner folds into
     printf '%s╭%s  %sKEEP SCHOOLS%s %sRUNNING%s  %skubo %s%s\n' "$C_DIM" "$C_OFF" $'\033[1m' "$C_OFF" "$C_YEL" "$C_OFF" "$C_GREY" "$KUBO_VERSION" "$C_OFF"
@@ -736,7 +746,7 @@ flush() {   # the answers kept so far, into the terminal, once
 # ssh leaves the menu's screen while it runs, and comes back to it without an answer.
 run() {
     local school="$1" act="$2" title
-    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "$school" "$C_GREY" "$act" "$C_OFF")"
+    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "$school" "$C_GREY" "${act//_/ }" "$C_OFF")"
     if [ "$act" = ssh ]; then
         # what came before goes into the terminal first, so its history keeps the order
         printf '\033[?1049l\033[?25h'; SCREEN=0
@@ -932,6 +942,41 @@ cmd_confirm() {
     remote 'php artisan kubo:readiness --confirm="$1" --by="$2" | grep -v "^  ok "' "$key" "$(id -un)@$(hostname -s)" | cli_hints
 }
 
+# --- support ---------------------------------------------------------------------
+# KUBO's own `kubo:support`: a hidden "KUBO Support" account and a signed sign-in
+# link for it, valid 15 minutes. The server signs the path only; the web address
+# is put in front here, so the link opens from this computer. `done` removes the
+# account again.
+
+has_support_path() {
+    remote 'php artisan help kubo:support 2>/dev/null | grep -q -- "--path"'
+}
+
+cmd_support() {
+    local path
+    lookup "$1"
+    [ -n "$WEB" ] || die "no web address for $SCHOOL. Add it as a fourth column in $KUBO_SCHOOLS (e.g. https://$SCHOOL.example)."
+    head_ "Support sign-in on $SCHOOL  ($TARGET)"
+    reach
+    has_support_path || die "this server's KUBO cannot give a link for this computer yet. Deploy first (kubo deploy $SCHOOL)."
+    path="$(remote 'php artisan kubo:support --path' | tail -1)"
+    case "$path" in /support/login/*) ;; *) die "no link came back: $path" ;; esac
+    say ""
+    say "Open this in your browser within 15 minutes, exactly as it is:"
+    say ""
+    say "  $WEB$path"
+    say ""
+    say "It signs you in as KUBO Support. When you are done: kubo support $SCHOOL done"
+}
+
+cmd_support_done() {
+    lookup "$1"
+    head_ "Remove KUBO Support on $SCHOOL  ($TARGET)"
+    reach
+    has_support_path || die "this server's KUBO cannot do this yet. Remove the KUBO Support user under Users, or deploy first."
+    remote 'php artisan kubo:support --remove'
+}
+
 # --- ssh, list -----------------------------------------------------------------
 
 cmd_ssh() {
@@ -958,6 +1003,7 @@ case "${1:-}" in
     readiness) cmd_readiness "${2:-}" ;;
     open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
     confirm) cmd_confirm "${2:-}" "${3:-}" ;;
+    support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 1; cmd_support "${2:-}"; fi ;;
     ssh)    cmd_ssh "${2:-}" ;;
     list)   cmd_list ;;
     "") if [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
