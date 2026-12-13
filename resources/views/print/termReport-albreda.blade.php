@@ -26,7 +26,11 @@
 @endphp
 
 @foreach ($reports as $report)
-    @php $gradeNum = (int) preg_replace('/\D/', '', $report['grade']->name ?? ''); @endphp
+    @php
+        $gradeNum = (int) preg_replace('/\D/', '', $report['grade']->name ?? '');
+        // From the class ranking (PositionService), with the term mark the school uses; ties share a place.
+        $position = ($positions ?? collect())[$report['student']->id]['position'] ?? null;
+    @endphp
     <div class="main @if (!$loop->last) page-break @endif">
         @include('print.partials.report-header', ['title' => 'Terminal Report'])
 
@@ -39,7 +43,7 @@
                 <tr>
                     <td><strong>Term:</strong> {{ $report['term']->name }}</td>
                     <td colspan="2"><strong>Academic year:</strong> {{ $report['schoolyear']->start->format('Y').' - '.$report['schoolyear']->end->format('Y') }}</td>
-                    <td><strong>No. of Students:</strong></td>
+                    <td><strong>No. of Students:</strong> {{ !empty($classSize) ? $classSize : '' }}</td>
                 </tr>
                 <tr>
                     <td><strong>Possible Attendance:</strong></td>
@@ -48,7 +52,7 @@
                     <td><strong>Conduct:</strong></td>
                 </tr>
                 <tr>
-                    <td><strong>Position:</strong></td>
+                    <td><strong>Position:</strong> {{ $position }}</td>
                     <td><strong>Average:</strong> {{ $report['results']['average'] }}</td>
                     <td colspan="2"><strong>Percentage:</strong> {{ $report['results']['average'] }}%</td>
                 </tr>
