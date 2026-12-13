@@ -85,13 +85,30 @@ class LoginController extends Controller
         return $ok;
     }
 
+    /** Without a name chosen from the list there is no account to try. */
+    protected function validateLogin(Request $request)
+    {
+        $request->validate(
+            [$this->username() => 'required', 'password' => 'required|string'],
+            [
+                $this->username().'.required' => 'Type your name and choose it from the list.',
+                'password.required' => 'Type your password.',
+            ],
+        );
+    }
+
     protected function sendFailedLoginResponse(Request $request)
     {
         $user = User::find($request->input($this->username()));
+        $secret = $user?->uses_pin ? 'PIN' : 'password';
+        $left = StaffPin::LOCK_AFTER - (int) $user?->failed_logins;
         $message = match (true) {
-            $user?->locked_at !== null => 'This account is locked after too many wrong tries. Ask the headmaster to set a new PIN with you.',
-            (bool) $user?->sign_in_pending => 'Your sign-in is not set up yet. Ask the headmaster to set it up with you.',
-            default => trans('auth.failed'),
+            $user === null => 'Type your name and choose it from the list.',
+            $user->locked_at !== null => 'This account is locked after too many wrong tries. Ask the headmaster to set a new PIN with you.',
+            (bool) $user->sign_in_pending => 'Your sign-in is not set up yet. Ask the headmaster to set it up with you.',
+            // Say it before the lock, not after: the last tries are the ones to warn about.
+            $left <= 3 => "That {$secret} is not right. After {$left} more wrong ".($left === 1 ? 'try' : 'tries').' the account locks.',
+            default => "That {$secret} is not right. Try again.",
         };
 
         throw ValidationException::withMessages([$this->username() => [$message]]);
