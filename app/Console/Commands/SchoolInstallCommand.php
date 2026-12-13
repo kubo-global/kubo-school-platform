@@ -80,6 +80,7 @@ class SchoolInstallCommand extends Command
         foreach ($e['unknown'] as $key => $note) {
             $this->line("Unknown:  {$key}: {$note}");
         }
+        $this->line("server: {$e['server']}");
         $this->line("digest: {$e['digest']}");
     }
 }

@@ -91,7 +91,7 @@ class SchoolSetting extends Command
             ? "{$effect['key']}: {$effect['from']} -> {$effect['to']}"
             : "{$effect['key']} is already {$effect['to']}; applying changes nothing.";
 
-        return $this->out(['preview' => $effect], $text."\ndigest: {$effect['digest']}");
+        return $this->out(['preview' => $effect], $text."\nserver: {$effect['server']}\ndigest: {$effect['digest']}");
     }
 
     private function out(array $json, string $text): int

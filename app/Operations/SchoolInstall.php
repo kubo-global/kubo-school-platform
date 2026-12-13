@@ -7,6 +7,7 @@ use App\Models\School;
 use App\Models\User;
 use App\Support\Installer\CountryPresets;
 use App\Support\Installer\InstallerService;
+use App\Support\Server;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -86,6 +87,7 @@ class SchoolInstall
 
         $effect = [
             'operation' => self::OPERATION,
+            'server' => Server::name(),
             'school' => $spec['school'],
             'year' => $spec['year'],
             'terms' => $spec['terms'] ?? InstallerService::defaultTerms($spec['year']['start'], $spec['year']['end']),
