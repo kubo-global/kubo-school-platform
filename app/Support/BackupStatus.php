@@ -95,18 +95,22 @@ class BackupStatus
         return 'No backup '.$where.' for '.$days.' days';
     }
 
-    /** The dashboard's line: what is late, or when each copy was made. */
+    /** The dashboard's line: what is late, or that all is well. */
     public static function summary(): string
     {
-        $copies = self::copies();
-        $late = array_values(array_filter($copies, fn ($r) => $r['late']));
-        if ($late !== []) {
-            return implode('. ', array_map([self::class, 'sentence'], $late));
-        }
+        $late = array_values(array_filter(self::copies(), fn ($r) => $r['late']));
 
-        return 'Backed up '.implode(', ', array_map(
-            fn ($r) => self::WHERE[$r['copy']].' '.self::when($r['last']),
-            $copies,
+        return $late === []
+            ? 'Backups up to date'
+            : implode('. ', array_map([self::class, 'sentence'], $late));
+    }
+
+    /** Each copy and when it was made, for a closer look (the line's tooltip). */
+    public static function detail(): string
+    {
+        return implode(' ', array_map(
+            fn ($r) => ucfirst(self::WHERE[$r['copy']]).': '.self::when($r['last']).'.',
+            self::copies(),
         ));
     }
 

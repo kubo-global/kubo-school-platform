@@ -53,10 +53,11 @@
     @endcan
     @if(\App\Support\BackupStatus::canSee(auth()->user()))
       @php $backupLate = \App\Support\BackupStatus::anyLate(); @endphp
-      <a href="{{ route('backup.index') }}"
-        class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium bg-white border rounded-lg
-          {{ $backupLate ? 'border-amber-300 text-amber-800 hover:bg-amber-50' : 'border-gray-200 text-gray-500 hover:bg-gray-50' }}">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+      <a href="{{ route('backup.index') }}" title="{{ \App\Support\BackupStatus::detail() }}"
+        class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium bg-white border border-gray-200 rounded-lg hover:bg-gray-50
+          {{ $backupLate ? 'text-gray-800' : 'text-gray-500' }}">
+        {{-- The colour is in the dot only: KUBO gold when a copy is late, KUBO green when all is well. --}}
+        <svg class="w-2 h-2 shrink-0 {{ $backupLate ? 'text-brand-gold' : 'text-green-500' }}" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
         {{ \App\Support\BackupStatus::summary() }}
       </a>
     @endif

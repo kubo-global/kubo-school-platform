@@ -51,9 +51,10 @@ class BackupStatusTest extends TestCase
         $this->backup(BackupLog::OFFSITE, '2026-12-11 14:00:00');
 
         $this->assertFalse(BackupStatus::anyLate());
+        $this->assertSame('Backups up to date', BackupStatus::summary());
         $this->assertSame(
-            "Backed up on the school's server last night, away from the school 2 days ago",
-            BackupStatus::summary(),
+            "On the school's server: last night. Away from the school: 2 days ago.",
+            BackupStatus::detail(),
         );
     }
 
