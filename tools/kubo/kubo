@@ -151,7 +151,7 @@ echo "version:   $(git log -1 --format="%h %cs %s")"
 echo "origin:    $(git remote get-url origin)"
 if err=$(GIT_TERMINAL_PROMPT=0 timeout 90 git fetch -q origin 2>&1); then
     behind=$(git rev-list --count --no-merges HEAD..origin/main)
-    echo "main:      $(git log -1 --format="%h %cs" origin/main)  ($behind commits behind)"
+    echo "main:      $(git log -1 --format="%h %cs" origin/main)  ($behind commit$([ "$behind" = 1 ] || echo s) behind)"
 else
     rc=$?
     [ "$rc" = 124 ] && err="no answer within 90 s"
@@ -280,7 +280,8 @@ echo "now:  $(git log -1 --format="%h %cs %s" HEAD)"
 echo "main: $(git log -1 --format="%h %cs %s" origin/main)"
 if [ "$now" = "$new" ]; then echo "UP-TO-DATE"; exit 0; fi
 echo
-echo "Changes ($(git rev-list --count --no-merges HEAD..origin/main) commits):"
+n=$(git rev-list --count --no-merges HEAD..origin/main)
+echo "Changes ($n commit$([ "$n" = 1 ] || echo s)):"
 git log --format="  %h %s" --no-merges HEAD..origin/main | head -40
 migrations=$(git diff --name-only --diff-filter=A HEAD origin/main -- database/migrations)
 echo
@@ -397,7 +398,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.8.0"
+KUBO_VERSION="0.8.1"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
