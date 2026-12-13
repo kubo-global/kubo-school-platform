@@ -115,4 +115,38 @@ class SchoolSettingCommandTest extends TestCase
         $this->assertSame(0, SchoolConfig::where('key', 'term_mark')->count());
         $this->assertFalse(OperationReceipt::sole()->effect['changes']);
     }
+
+    public function test_the_backup_contact_is_a_text_set_and_removed_like_any_setting(): void
+    {
+        $this->artisan('kubo:setting', ['key' => 'backup_contact', 'value' => 'Alpha, +220 000 0000'])
+            ->expectsOutputToContain('backup_contact: none -> Alpha, +220 000 0000')
+            ->assertSuccessful();
+        $this->assertNull($this->school->fresh()->config(SchoolConfig::BACKUP_CONTACT));
+
+        $digest = $this->previewDigest('backup_contact', '  Alpha, +220 000 0000 ');
+        $this->artisan('kubo:setting', [
+            'key' => 'backup_contact', 'value' => 'Alpha, +220 000 0000', '--apply' => true, '--digest' => $digest, '--by' => 'tester',
+        ])->assertSuccessful();
+        $this->assertSame('Alpha, +220 000 0000', \App\Support\BackupStatus::contact());
+
+        $this->artisan('kubo:setting', ['--json' => true])
+            ->expectsOutputToContain('"backup_contact":"Alpha, +220 000 0000"')
+            ->assertSuccessful();
+
+        $digest = $this->previewDigest('backup_contact', 'none');
+        $this->artisan('kubo:setting', [
+            'key' => 'backup_contact', 'value' => 'none', '--apply' => true, '--digest' => $digest,
+        ])->assertSuccessful();
+        $this->assertNull(\App\Support\BackupStatus::contact());
+        $this->assertSame(2, OperationReceipt::count());
+    }
+
+    public function test_a_text_setting_refuses_an_empty_or_too_long_value(): void
+    {
+        $this->artisan('kubo:setting', ['key' => 'backup_contact', 'value' => '   '])
+            ->expectsOutputToContain('backup_contact takes a text of 1 to 200 characters')
+            ->assertFailed();
+        $this->artisan('kubo:setting', ['key' => 'backup_contact', 'value' => str_repeat('x', 201)])
+            ->assertFailed();
+    }
 }
