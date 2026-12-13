@@ -114,9 +114,11 @@ Route::get('logout', [LoginController::class, 'logout'])
 // KUBO Support: a time-limited, signed sign-in link minted on the machine by
 // `php artisan kubo:support` for servicing. No standing password, access is gated
 // by having run the command on the box (the signature uses this install's APP_KEY).
+// Relative: the signature leaves out the web address, so the link works under
+// whichever address reaches the school (its LAN, or Ziti).
 Route::get('support/login/{user}', [LoginController::class, 'supportLogin'])
     ->name('support.login')
-    ->middleware('signed');
+    ->middleware('signed:relative');
 
 // Forced password change (after a reset, or on a new staff account's first sign-in).
 Route::middleware('auth')->group(function () {
