@@ -3,7 +3,7 @@
 One command to look after the KUBO school servers from your own computer, over Ziti. It runs on macOS (its built-in bash 3.2) and on Linux.
 
 ```
-kubo                       in a terminal, the banner, then pick a school and what to do
+kubo                       in a terminal, a menu: pick a school and what to do
 kubo list                  the schools in your list
 kubo status <school>       reachable? version against main, settings, classes, pupils, marks
 kubo backup <school>       database dump, kept on the server and copied to ~/kubo-backups/<school>/
@@ -54,8 +54,10 @@ The school list, school files and class or teacher lists stay on your own machin
 
 A school file can say what was not known when it was written, in `"unknown"` (see `examples/school.json`). Those stay on the list until `kubo confirm <school> <key>`. For a school that is already set up, `kubo open <school> <key> "what is not known"` writes one down.
 
-## The banner
+## The menu
 
-`kubo` without arguments, in a terminal, opens a menu: pick a school and what to do (arrow keys or j/k, enter, q to leave). After the command the menu comes back, with "leave" ready on enter, so you can check a school and then deploy it without starting again.
+`kubo` without arguments, in a terminal, opens a menu on a screen of its own, the way full-screen programs such as htop do: pick a school and what to do (arrow keys or j/k, enter, q to leave). The command's output shows at the top, and the menu comes back under it with "leave" ready on enter, so you can check a school and then deploy it without starting again. Each new answer replaces the last one on that screen. When an answer is longer than the window, its end shows and `r` opens the whole of it (q goes back). `ssh` opens its shell in the terminal itself and returns to the menu afterwards.
 
-The first time you open the menu on a day, and only if the window is tall enough, it plays a short dot-matrix banner of the KUBO box that keeps turning while you choose. Once you have chosen it folds into one line, so the command's output starts near the top. For the rest of the day the menu opens with that line straight away. Commands with arguments (`kubo status bakoteh`) never show it. Without a terminal, or with `KUBO_PLAIN=1`, a bare `kubo` prints the usage. `kubo banner` plays it until a key is pressed.
+Leaving (with "leave", q or ctrl-c) gives the terminal back as it was, with every answer of the visit printed into it, in order, to scroll back to and copy.
+
+A dot-matrix banner of the KUBO box heads the screen whenever the window is tall enough, turning while you choose and standing still above a command's output while it runs. It scales in as the menu opens. In a shorter window a single line takes its place. Commands with arguments (`kubo status bakoteh`) never show the menu or the banner and print as they always did. Without a terminal, or with `KUBO_PLAIN=1`, a bare `kubo` prints the usage. `kubo banner` plays the banner in the terminal itself until a key is pressed.
