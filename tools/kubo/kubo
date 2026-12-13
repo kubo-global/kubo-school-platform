@@ -349,7 +349,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.5.1"
+KUBO_VERSION="0.6.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -511,25 +511,34 @@ C_OFF=$'\033[0m'
 # The banner: an intro that scales the cube in, then a quarter turn that loops
 # for as long as a menu waits for a key. Frames come from awk through fd 3 and
 # are kept in FRAMES after their first showing. BELOW counts the lines printed
-# under the banner, so a frame can be drawn back in place from the menu.
-INTRO=18; LOOP=156; FRAMES=(); BELOW=0; TICK=0; SPIN=0; STTY=""; PICK_AT=0
+# under the banner, so `kubo banner` can draw a frame back in place.
+INTRO=18; LOOP=156; FRAMES=(); READ=0; BELOW=0; TICK=0; SPIN=0; STTY=""; PICK_AT=0
+
+# The menu has a screen of its own (the terminal's alternate screen, as full-
+# screen programs use): SCREEN is 1 while it is up, SIZE the rows and columns it
+# was last drawn for. Every command's output is kept in LOG, one file each;
+# ANSWER is the last one. The banner heads the screen when it leaves at least
+# ROOM rows for an answer under it.
+SCREEN=0; SIZE=""; LOG=""; ANSWER=""; RUNS=0; ROOM=10
+DECSC=$'\033'7; DECRC=$'\033'8   # save and restore the cursor
 
 restore_tty() {
     [ -n "$STTY" ] && stty "$STTY" </dev/tty 2>/dev/null
     printf '\033[?25h'
 }
 
-frame() {   # frame number -> FRAME
-    if [ -z "${FRAMES[$1]:-}" ]; then
-        IFS= read -r -d $'\f' "FRAMES[$1]" <&3 || true
-    fi
-    FRAME="${FRAMES[$1]}"
+frame() {   # frame number -> FRAME; the pipe gives them in order, so any skipped are read first
+    while [ "$READ" -le "$1" ]; do
+        IFS= read -r -d $'\f' "FRAMES[$READ]" <&3 || true
+        READ=$((READ + 1))
+    done
+    FRAME="${FRAMES[$1]:-}"
 }
 
-banner() {
+open_frames() { exec 3< <(banner_frames "$INTRO" "$LOOP" "$(schools | wc -l | tr -d ' ') schools"); }
+
+intro() {   # the banner scaling in, from where the cursor is
     local t=0
-    exec 3< <(banner_frames "$INTRO" "$LOOP" "$(schools | wc -l | tr -d ' ') schools")
-    printf '\033[?25l'; trap restore_tty EXIT; trap 'exit 130' INT TERM
     printf '%s╭%s\n' "$C_DIM" "$C_OFF"
     while [ "$t" -lt "$INTRO" ]; do
         frame "$t"
@@ -539,35 +548,98 @@ banner() {
         sleep 0.045
     done
     printf '%s│%s\n' "$C_DIM" "$C_OFF"
+}
+
+banner() {
+    open_frames
+    printf '\033[?25l'; trap restore_tty EXIT; trap 'exit 130' INT TERM
+    intro
     BELOW=1; TICK=0; SPIN=1
 }
 
-# The next frame of the loop, drawn over the banner from where the cursor is
-# (column 0, BELOW lines under the banner), and back. Only while the whole
-# banner is still on the screen.
+# The next frame of the loop, drawn over the banner and back to where the cursor
+# was. On the menu's screen the banner is at the top; otherwise it is BELOW lines
+# up, and drawn only while the whole of it is still on the screen.
 spin() {
     [ "$SPIN" -eq 1 ] || return 0
-    local rows; rows="$(stty size </dev/tty 2>/dev/null | cut -d' ' -f1)"
-    [ -n "$rows" ] && [ $((BELOW + 15)) -lt "$rows" ] || return 0
     frame $((INTRO + TICK))
-    if [ "$BELOW" -gt 0 ]; then printf '\033[%dA%s\033[%dB\r' $((BELOW + 14)) "$FRAME" "$BELOW"
-    else printf '\033[14A%s\r' "$FRAME"; fi
+    if [ "$SCREEN" -eq 1 ]; then
+        printf '%s\033[2;1H%s%s' "$DECSC" "$FRAME" "$DECRC"
+    else
+        local rows="${1:-}"
+        [ -n "$rows" ] && [ $((BELOW + 15)) -lt "$rows" ] || return 0
+        if [ "$BELOW" -gt 0 ]; then printf '\033[%dA%s\033[%dB\r' $((BELOW + 14)) "$FRAME" "$BELOW"
+        else printf '\033[14A%s\r' "$FRAME"; fi
+    fi
     TICK=$(( (TICK + 1) % LOOP ))
 }
 
 # One key from the terminal, or nothing after about 45 ms; the cube turns while
 # it waits. bash 3.2 (macOS) has no fractional `read -t`, and `read -n1` sets
 # the terminal back to blocking, so the key is read with dd on a terminal set
-# to return at once.
+# to return at once. On the menu's screen a change of window size is a key too
+# (KEY=resize), so the screen is drawn again for the new size.
 key() {
+    local size
     KEY=""
     while :; do
         KEY="$(dd bs=1 count=1 2>/dev/null </dev/tty)"
         if [ "$KEY" = $'\033' ]; then KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"; fi
         [ -n "$KEY" ] && return 0
-        spin
+        size="$(stty size </dev/tty 2>/dev/null)"
+        if [ "$SCREEN" -eq 1 ] && [ "$size" != "$SIZE" ]; then KEY=resize; return 0; fi
+        spin "${size% *}"
         sleep 0.045
     done
+}
+
+# <file> <rows> <columns>: the file's first line (its title), then as many of
+# its last lines as fit in <rows> rows, a long line counting for every row it
+# wraps over. When not all of it fits, one row says how much is above.
+fit() {
+    tr -d '\r' <"$1" | awk -v room="$2" -v cols="$3" -v grey="$C_GREY" -v dim="$C_DIM" -v off="$C_OFF" '
+    function rows(s) { gsub(/\033\[[0-9;?]*[A-Za-z]/, "", s); return length(s) <= cols ? 1 : int((length(s) + cols - 1) / cols) }
+    NR == 1 { title = $0; next }
+    { line[++n] = $0; h[n] = rows($0) }
+    END {
+        budget = room - 1; used = 0; k = n + 1
+        while (k > 1 && used + h[k - 1] <= budget) { k--; used += h[k] }
+        if (k > 1) while (k <= n && used + 1 > budget) { used -= h[k]; k++ }
+        print title
+        if (k > 1) printf "%s│%s  %s%d lines above this, r shows the whole answer%s\n", dim, off, grey, k - 1, off
+        for (i = k; i <= n; i++) print line[i]
+    }'
+}
+
+# The banner fits above <rows below> rows in this window: 16 rows of its own.
+big() {
+    local rows="${SIZE% *}"
+    [ -n "$rows" ] && [ "$rows" -ge $((16 + $1)) ]
+}
+
+# The menu's screen, from the top: the banner, or in a window too short for it
+# the line it folds into; then the last answer (its title and as much of its
+# end as fits), leaving <lines> rows for a pick and one spare, so the pick never
+# scrolls the screen.
+draw() {
+    local need="$1" rows cols top room out
+    SIZE="$(stty size </dev/tty 2>/dev/null)"
+    rows="${SIZE% *}"; cols="${SIZE#* }"
+    out=$'\033[H\033[J'
+    top=1
+    if [ -z "$ANSWER" ] && big $((need + 1)) || big $((ROOM + 1 + need + 1)); then top=16; fi
+    if [ "$top" -eq 16 ]; then
+        frame $((INTRO + TICK))
+        # braces: bash 3.2 reads a non-ASCII character after a name as part of it
+        out="$out${C_DIM}╭${C_OFF}"$'\n'"$FRAME${C_DIM}│${C_OFF}"$'\n'
+        SPIN=1
+    else
+        out="$out$(folded)"$'\n'
+        SPIN=0
+    fi
+    room=$((rows - top - need - 2))
+    if [ -n "$ANSWER" ] && [ "$room" -ge 2 ]; then out="$out$(fit "$ANSWER" "$room" "$cols")"$'\n\n'; fi
+    printf '%s' "$out"
 }
 
 pick() {
@@ -576,6 +648,7 @@ pick() {
     PICK_AT=0
     STTY="$(stty -g </dev/tty)"
     stty -icanon -echo -icrnl min 0 time 0 </dev/tty
+    [ "$SCREEN" -eq 1 ] && draw "$((n + 1))"
     while :; do
         [ "$first" -eq 1 ] || printf '\033[%dA' "$((n + 1))"
         printf '%s◆%s  %s\n' "$C_BLUE" "$C_OFF" "$title"
@@ -592,6 +665,14 @@ pick() {
             $'\033[A'|$'\033OA'|k) i=$(( (i + n - 1) % n )) ;;
             $'\033[B'|$'\033OB'|j) i=$(( (i + 1) % n )) ;;
             q) exit 0 ;;
+            r)  # the whole of the last answer, in less on the same screen
+                if [ "$SCREEN" -eq 1 ] && [ -n "$ANSWER" ]; then
+                    stty "$STTY" </dev/tty; printf '\033[?25h\033[H\033[J'
+                    tr -d '\r' <"$ANSWER" | less -R -X -Ps'q goes back to the menu' || true
+                    stty -icanon -echo -icrnl min 0 time 0 </dev/tty; printf '\033[?25l'
+                    draw "$((n + 1))"; first=1
+                fi ;;
+            resize) draw "$((n + 1))"; first=1 ;;
             $'\r'|$'\n') stty "$STTY" </dev/tty; PICK=$i; return 0 ;;
         esac
     done
@@ -607,11 +688,14 @@ cmd_banner() {
     fi
 }
 
-# The banner plays on the first bare `kubo` of the day, when the window is tall
-# enough, and turns while you choose. Once chosen it folds into one line, so
-# what the command prints starts near the top. Later that day the menu opens
-# with that line straight away, and after a command it comes back without the
-# banner, with "leave" on enter. `kubo banner` always plays it.
+# A bare `kubo` opens the menu on a screen of its own, the way full-screen
+# programs do. The banner heads it whenever the window is tall enough, turning
+# while you choose (it scales in as the menu opens); in a shorter
+# window a single line does. Each command's output shows under it and stays under the next
+# pick, so a long answer pushes nothing out of sight: what does not fit is one
+# key away (r). Leaving gives the terminal back as it was, with every answer of
+# the visit printed into it to scroll back to and copy. `kubo banner` always
+# plays the banner, in the terminal itself.
 MENU_ACTIONS=("status" "readiness" "settings" "backups" "deploy" "backup" "ssh")
 MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "settings: what is set, what is allowed" \
     "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" "ssh: a shell on the server")
@@ -620,66 +704,92 @@ folded() {   # the one line the banner folds into
     printf '%s╭%s  %sKEEP SCHOOLS%s %sRUNNING%s  %skubo %s%s\n' "$C_DIM" "$C_OFF" $'\033[1m' "$C_OFF" "$C_YEL" "$C_OFF" "$C_GREY" "$KUBO_VERSION" "$C_OFF"
 }
 
-# Clear the last <lines> lines above the cursor, if they are all still on the
-# screen; otherwise leave them (they have scrolled into the history).
-fold_up() {
-    local rows; rows="$(stty size </dev/tty 2>/dev/null | cut -d' ' -f1)"
-    [ -n "$rows" ] && [ "$1" -lt "$rows" ] || return 1
-    printf '\033[%dA\033[J' "$1"
+intro_due() {   # the scale-in, as the menu opens, when the banner fits above both picks
+    local most="$1"
+    SIZE="$(stty size </dev/tty 2>/dev/null)"
+    [ "${#MENU_LABELS[@]}" -gt "$most" ] && most="${#MENU_LABELS[@]}"
+    big $((most + 2))
 }
 
-BANNER_DAY="${XDG_CACHE_HOME:-$HOME/.cache}/kubo/banner-day"
+# The terminal as it was, then what the commands answered, so it lands in the
+# terminal's own history. On every way out: leave, q, ctrl-c.
+leave_screen() {
+    restore_tty
+    if [ "$SCREEN" -eq 1 ]; then printf '\033[r\033[?1049l'; SCREEN=0; fi
+    flush
+    if [ -n "$LOG" ]; then
+        exec 2>&4
+        [ -s "$LOG/errors" ] && cat "$LOG/errors" >&2
+        rm -rf "$LOG"
+    fi
+}
 
-banner_due() {
-    local rows today
-    rows="$(stty size </dev/tty 2>/dev/null | cut -d' ' -f1)"
-    today="$(date +%Y-%m-%d)"
-    # banner, the school pick and the action pick must fit on the screen
-    [ -n "$rows" ] && [ "$rows" -ge $((15 + $1 + ${#MENU_LABELS[@]} + 5)) ] || return 1
-    [ "$(cat "$BANNER_DAY" 2>/dev/null)" != "$today" ] || return 1
-    mkdir -p "$(dirname "$BANNER_DAY")" && printf '%s\n' "$today" >"$BANNER_DAY"
+flush() {   # the answers kept so far, into the terminal, once
+    local f
+    [ -n "$LOG" ] && [ -d "$LOG" ] || return 0
+    for f in "$LOG"/[0-9]*; do [ -f "$f" ] && { cat "$f"; printf '\n'; rm -f "$f"; }; done
+    ANSWER=""
+}
+
+# One command, under the folded line, its output kept for the screen after it
+# and for the terminal when you leave. A shell belongs in the terminal itself:
+# ssh leaves the menu's screen while it runs, and comes back to it without an answer.
+run() {
+    local school="$1" act="$2" title
+    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "$school" "$C_GREY" "$act" "$C_OFF")"
+    if [ "$act" = ssh ]; then
+        # what came before goes into the terminal first, so its history keeps the order
+        printf '\033[?1049l\033[?25h'; SCREEN=0
+        flush; printf '%s\n' "$title"
+        ( cmd_ssh "$school" ) 2>&4 || true
+        printf '\033[?1049h\033[?25l'; SCREEN=1; ANSWER=""
+        return 0
+    fi
+    RUNS=$((RUNS + 1)); ANSWER="$LOG/$(printf '%03d' "$RUNS")"
+    printf '%s\n' "$title" >"$ANSWER"
+    SIZE="$(stty size </dev/tty 2>/dev/null)"
+    printf '\033[H\033[J'
+    if big $((ROOM + 1)); then
+        # the banner stands still while the command runs, and its output
+        # scrolls in the rows under it only
+        frame $((INTRO + TICK))
+        printf '%s╭%s\n%s%s│%s\n\033[17;%dr\033[17;1H' "$C_DIM" "$C_OFF" "$FRAME" "$C_DIM" "$C_OFF" "${SIZE% *}"
+    else
+        folded
+    fi
+    printf '%s\n\033[?25h' "$title"
+    # In a subshell: a command that stops (die) brings you back to the menu.
+    ( "cmd_$act" "$school" ) 2>&1 | tee -a "$ANSWER"
+    printf '\033[r\033[?25l'
 }
 
 cmd_menu() {
-    local names school act n played=0
+    local names school act n
     need_schools
     names=($(schools | awk '{print $1}'))
     [ "${#names[@]}" -gt 0 ] || die "no schools in the list"
-    if banner_due "${#names[@]}"; then
-        banner; played=1
-    else
-        printf '\033[?25l'; trap restore_tty EXIT; trap 'exit 130' INT TERM
-        folded; BELOW=0
-    fi
+    LOG="$(mktemp -d "${TMPDIR:-/tmp}/kubo.XXXXXX")" || die "cannot make a folder for the answers"
+    # An error would vanish with the screen: kept, and shown once it is gone.
+    exec 4>&2 2>>"$LOG/errors"
+    trap leave_screen EXIT; trap 'exit 130' INT TERM
+    printf '\033[?1049h\033[?25l\033[H\033[J'; SCREEN=1
+    open_frames; TICK=0
+    if intro_due "${#names[@]}"; then intro; fi
     pick "Which school?" "${names[@]}"
     school="${names[$PICK]}"
-    printf '%s│%s\n' "$C_DIM" "$C_OFF"; BELOW=$((BELOW + 1))
     pick "What for $school?" "${MENU_LABELS[@]}"
     act="${MENU_ACTIONS[$PICK]}"
-    if [ "$played" -eq 1 ]; then
-        SPIN=0; exec 3<&-
-        if fold_up $((15 + BELOW)); then folded; fi
-    else
-        fold_up "$BELOW" || true
-    fi
     while :; do
-        printf '%s◆%s  %s  %s%s%s\n%s╰%s\n\033[?25h' "$C_BLUE" "$C_OFF" "$school" "$C_GREY" "$act" "$C_OFF" "$C_DIM" "$C_OFF"
-        # In a subshell: a command that stops (die) brings you back here.
-        ( "cmd_$act" "$school" ) || true
-        printf '\n'
+        run "$school" "$act"
         n=$(( ${#MENU_LABELS[@]} + 2 ))
         PICK_AT=$((n - 1))
-        printf '\033[?25l'
         pick "Next, for $school?" "${MENU_LABELS[@]}" "another school" "leave"
-        fold_up $((n + 1)) || true
         case "$PICK" in
-            $((n - 1))) printf '\033[?25h'; return 0 ;;
+            $((n - 1))) return 0 ;;
             $((n - 2)))
                 pick "Which school?" "${names[@]}"
                 school="${names[$PICK]}"
-                fold_up $((${#names[@]} + 1)) || true
-                pick "What for $school?" "${MENU_LABELS[@]}"
-                fold_up $((${#MENU_LABELS[@]} + 1)) || true ;;
+                pick "What for $school?" "${MENU_LABELS[@]}" ;;
         esac
         act="${MENU_ACTIONS[$PICK]}"
     done
