@@ -149,4 +149,14 @@ class BackupStatusTest extends TestCase
 
         $this->assertTrue(User::find($this->headmaster->id)->can('manage backups'));
     }
+
+    #[Test]
+    public function kubo_backups_recorded_in_lower_case_read_as_kubo_in_capitals(): void
+    {
+        BackupLog::recordSuccess('external', 'kubo backup, copied off the server', 1000, null, null, BackupLog::OFFSITE);
+
+        (include database_path('migrations/2026_12_13_000002_kubo_in_capitals_in_backup_logs.php'))->up();
+
+        $this->assertSame('KUBO backup, copied off the server', BackupLog::value('destination'));
+    }
 }
