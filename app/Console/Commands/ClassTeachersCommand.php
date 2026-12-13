@@ -47,6 +47,7 @@ class ClassTeachersCommand extends Command
                 foreach ($e['errors'] as $err) {
                     $this->line("  line {$err['line']}: {$err['note']}");
                 }
+                $this->line("server: {$e['server']}");
                 $this->line("digest: {$e['digest']}");
 
                 return $e['errors'] ? self::FAILURE : self::SUCCESS;

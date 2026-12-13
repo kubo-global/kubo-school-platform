@@ -7,6 +7,7 @@ use App\Models\Offering;
 use App\Models\OperationReceipt;
 use App\Models\Schoolyear;
 use App\Models\User;
+use App\Support\Server;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -92,6 +93,7 @@ class ClassTeachers
 
         $effect = [
             'operation' => self::OPERATION,
+            'server' => Server::name(),
             'year' => $year->name,
             'file_sha256' => hash('sha256', $csv),
             'lines' => $lines,

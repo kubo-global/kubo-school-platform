@@ -163,4 +163,24 @@ class SchoolSettingCommandTest extends TestCase
         $this->assertSame('agent@mac', $receipt->actor);
         $this->assertSame('bextrust:ask-7f3a', $receipt->approval);
     }
+
+    public function test_a_digest_holds_on_its_own_server_only(): void
+    {
+        \App\Support\Server::fake('rpi-kubo-albreda');
+        $albreda = $this->previewDigest('backup_contact', 'Alpha');
+        $this->artisan('kubo:setting', ['key' => 'backup_contact', 'value' => 'Alpha'])
+            ->expectsOutputToContain('server: rpi-kubo-albreda')
+            ->assertSuccessful();
+
+        // The same change, previewed on another school's server, gets another digest,
+        // and that server refuses the one approved for Albreda.
+        \App\Support\Server::fake('rpi-kubo-theswallow');
+        $this->assertNotSame($albreda, $this->previewDigest('backup_contact', 'Alpha'));
+        $this->artisan('kubo:setting', [
+            'key' => 'backup_contact', 'value' => 'Alpha', '--apply' => true, '--digest' => $albreda,
+        ])->assertFailed();
+        $this->assertSame(0, OperationReceipt::count());
+
+        \App\Support\Server::fake(null);
+    }
 }

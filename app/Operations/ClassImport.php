@@ -8,6 +8,7 @@ use App\Models\OperationReceipt;
 use App\Models\Profile;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\Server;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Spatie\Permission\Models\Role;
@@ -100,6 +101,7 @@ class ClassImport
 
         $effect = [
             'operation' => self::OPERATION,
+            'server' => Server::name(),
             'offering_id' => $offering->id,
             'class' => trim(($offering->grade?->name ?? '').' '.$offering->name),
             'file_sha256' => hash('sha256', $csv),

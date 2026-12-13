@@ -5,6 +5,7 @@ namespace App\Operations;
 use App\Models\OperationReceipt;
 use App\Models\School;
 use App\Models\SchoolConfig;
+use App\Support\Server;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -128,6 +129,7 @@ class SchoolSettings
 
         $effect = [
             'operation' => self::OPERATION,
+            'server' => Server::name(),
             'school_id' => $this->school->id,
             'key' => $key,
             'from' => $this->currentName($key),
@@ -192,7 +194,7 @@ class SchoolSettings
     public static function digest(array $effect): string
     {
         $fields = [];
-        foreach (['operation', 'school_id', 'key', 'from', 'to'] as $field) {
+        foreach (['operation', 'server', 'school_id', 'key', 'from', 'to'] as $field) {
             $fields[$field] = $effect[$field];
         }
 
