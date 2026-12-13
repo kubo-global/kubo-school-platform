@@ -120,8 +120,14 @@ services() {
     esac
 }
 
-# The newest change by a person: not a merge, not CI's asset build.
-last_change() { git log -1 --no-merges --invert-grep --grep='\[skip ci\]' --format=%s; }
+# The newest change by a person: not a merge, not CI's asset build. A long
+# title is cut at a word, with an ellipsis.
+last_change() {
+    local s
+    s=$(git log -1 --no-merges --invert-grep --grep='\[skip ci\]' --format=%s)
+    if [ "${#s}" -gt 60 ]; then s="${s:0:59}"; s="${s% *}…"; fi
+    printf '%s' "$s"
+}
 
 # All in one function, called on the last line: bash reads the whole file before
 # running any of it, so the reset below cannot change the script under its feet.
@@ -163,7 +169,7 @@ main() {
     php artisan up >>"$LOG" 2>&1 || true
     bar
     printf '%s◆%s  %sLive on %s%s  %s  %s%ss%s\n' "$C_BLUE" "$C_OFF" "$C_BOLD" "$(git rev-parse --short HEAD)" "$C_OFF" \
-        "$(last_change | cut -c1-60)" "$C_GREY" "$SECONDS" "$C_OFF"
+        "$(last_change)" "$C_GREY" "$SECONDS" "$C_OFF"
 }
 
 main "$@"
