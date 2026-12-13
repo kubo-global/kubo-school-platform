@@ -18,15 +18,20 @@ use RuntimeException;
  * what was shown: if the setting changed in between, the caller previews again.
  * Every apply leaves a receipt row.
  *
- * Only keys in the catalog can be set, and only to the values listed there.
+ * Only keys in the catalog can be set: a choice to one of its listed values,
+ * a text to any text up to its length, or to "none" to remove it.
  */
 class SchoolSettings
 {
     public const OPERATION = 'setting.set';
 
+    /** The value that removes a text setting. */
+    public const NONE = 'none';
+
     /**
-     * key => [allowed value names => stored value, default name, what it means].
-     * Mirrors the Settings page; JSON-valued settings (hours, modules) are not here.
+     * A choice: key => [allowed value names => stored value, default name, what it means].
+     * A text: key => [its longest length, default 'none', what it means].
+     * Mirrors the Settings and Backups pages; JSON-valued settings (hours, modules) are not here.
      */
     public const CATALOG = [
         SchoolConfig::REPORT_TYPE => [
@@ -54,7 +59,47 @@ class SchoolSettings
             'default' => 'off',
             'about' => 'on: pupils only see exercises for topics covered in a lesson plan',
         ],
+        SchoolConfig::BACKUP_CONTACT => [
+            'text' => 200,
+            'default' => self::NONE,
+            'about' => 'who the school calls when a backup is late, name and phone; none removes it',
+        ],
     ];
+
+    /** The allowed values, for a list: the choices, or what a text may be. */
+    public static function allowed(string $key): string
+    {
+        $spec = self::CATALOG[$key];
+
+        return isset($spec['text'])
+            ? "any text up to {$spec['text']} characters, or ".self::NONE
+            : implode(' | ', array_keys($spec['values']));
+    }
+
+    /** $value as the setting takes it; throws when $key or $value is not allowed. */
+    public static function valueFor(string $key, string $value): string
+    {
+        $spec = self::CATALOG[$key] ?? throw new InvalidArgumentException(
+            "Unknown setting '{$key}'. Known: ".implode(', ', array_keys(self::CATALOG)).'.'
+        );
+        if (isset($spec['text'])) {
+            $value = trim($value);
+            if ($value === '' || mb_strlen($value) > $spec['text']) {
+                throw new InvalidArgumentException(
+                    "{$key} takes a text of 1 to {$spec['text']} characters, or ".self::NONE.' to remove it.'
+                );
+            }
+
+            return $value;
+        }
+        if (! array_key_exists($value, $spec['values'])) {
+            throw new InvalidArgumentException(
+                "'{$value}' is not a value of {$key}. Allowed: ".implode(', ', array_keys($spec['values'])).'.'
+            );
+        }
+
+        return $value;
+    }
 
     public function __construct(private readonly School $school) {}
 
@@ -79,14 +124,7 @@ class SchoolSettings
     /** The effect of setting $key to $value, with its digest. Writes nothing. */
     public function preview(string $key, string $value): array
     {
-        $spec = self::CATALOG[$key] ?? throw new InvalidArgumentException(
-            "Unknown setting '{$key}'. Known: ".implode(', ', array_keys(self::CATALOG)).'.'
-        );
-        if (! array_key_exists($value, $spec['values'])) {
-            throw new InvalidArgumentException(
-                "'{$value}' is not a value of {$key}. Allowed: ".implode(', ', array_keys($spec['values'])).'.'
-            );
-        }
+        $value = self::valueFor($key, $value);
 
         $effect = [
             'operation' => self::OPERATION,
@@ -113,10 +151,14 @@ class SchoolSettings
                 throw new RuntimeException('The setting is not what the preview showed (digest differs). Preview again.');
             }
 
-            if ($effect['changes']) {
+            $spec = self::CATALOG[$key];
+            $value = $effect['to'];
+            if ($effect['changes'] && isset($spec['text']) && $value === self::NONE) {
+                SchoolConfig::where('school_id', $this->school->id)->where('key', $key)->delete();
+            } elseif ($effect['changes']) {
                 SchoolConfig::updateOrCreate(
                     ['school_id' => $this->school->id, 'key' => $key],
-                    ['value' => self::CATALOG[$key]['values'][$value]],
+                    ['value' => isset($spec['text']) ? $value : $spec['values'][$value]],
                 );
             }
 
@@ -135,6 +177,9 @@ class SchoolSettings
         $stored = $this->school->config($key);
         if ($stored === null) {
             return $spec['default'];
+        }
+        if (isset($spec['text'])) {
+            return is_scalar($stored) ? (string) $stored : json_encode($stored);
         }
         $name = array_search($stored, $spec['values'], true);
 
