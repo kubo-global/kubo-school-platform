@@ -50,7 +50,7 @@
     @endif
 
     {{-- Download: a copy away from the school, in your hands --}}
-    @if($canDownload)
+    @if($managesBackups)
     <div class="flex flex-wrap items-center justify-between gap-3 mb-8">
       <p class="text-sm text-gray-600">A download is a copy away from the school too. Keep it somewhere safe: it holds every pupil's data.</p>
       <a href="{{ route('backup.download') }}"
@@ -64,7 +64,7 @@
     @endif
 
     {{-- Integration info for whoever runs the backup jobs --}}
-    @if($canDownload)
+    @if($managesBackups)
     <details class="mb-8 border border-gray-200 rounded-lg">
       <summary class="px-4 py-3 text-sm font-medium text-gray-500 cursor-pointer select-none hover:text-gray-700">
         For IT administrators: let backup jobs report here
@@ -85,6 +85,7 @@
     </details>
     @endif
 
+    @if($managesBackups)
     {{-- Backup history --}}
     @if($recentLogs->isNotEmpty())
     <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-3">Recent backups</h3>
@@ -127,6 +128,7 @@
     <div class="p-8 text-center text-gray-500 border border-gray-200 rounded-md">
       No backup history yet.
     </div>
+    @endif
     @endif
 
   </div>
