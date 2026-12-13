@@ -21,7 +21,8 @@ class ClassTeachersCommand extends Command
         {file : The list (CSV: grade, class, first name, last name)}
         {--apply : Apply; needs --digest from the preview}
         {--digest= : The digest the preview printed}
-        {--by= : Who applies it, kept on the receipt}';
+        {--by= : Who applies it, kept on the receipt}
+        {--approval= : The approval this apply carries out (e.g. a Bextrust ask), kept on the receipt}';
 
     protected $description = 'Preview and apply class teachers from a list, making teacher accounts where needed.';
 
@@ -55,7 +56,7 @@ class ClassTeachersCommand extends Command
             if ($digest === '') {
                 throw new InvalidArgumentException('--apply needs --digest from the preview.');
             }
-            $result = ClassTeachers::apply($csv, $digest, $this->option('by') ?: null);
+            $result = ClassTeachers::apply($csv, $digest, $this->option('by') ?: null, $this->option('approval') ?: null);
             $this->line('Class teachers set. Receipt '.$result['receipt']->id.'.');
             if ($result['new']) {
                 $n = count($result['new']);

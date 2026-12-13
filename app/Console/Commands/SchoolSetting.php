@@ -24,6 +24,7 @@ class SchoolSetting extends Command
         {--apply : Apply the change; needs --digest from the preview}
         {--digest= : The digest the preview printed}
         {--by= : Who applies it, kept on the receipt}
+        {--approval= : The approval this apply carries out (e.g. a Bextrust ask), kept on the receipt}
         {--json : Print JSON}';
 
     protected $description = 'List, preview or apply a school setting (preview first, then apply with its digest).';
@@ -49,7 +50,7 @@ class SchoolSetting extends Command
             if ($digest === '') {
                 throw new InvalidArgumentException('--apply needs --digest from the preview.');
             }
-            $receipt = $settings->apply($key, $value, $digest, $this->option('by') ?: null);
+            $receipt = $settings->apply($key, $value, $digest, $this->option('by') ?: null, $this->option('approval') ?: null);
 
             return $this->out([
                 'applied' => true,

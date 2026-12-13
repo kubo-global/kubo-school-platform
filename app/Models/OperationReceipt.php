@@ -10,7 +10,7 @@ class OperationReceipt extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['operation', 'digest', 'effect', 'actor'];
+    protected $fillable = ['operation', 'digest', 'effect', 'actor', 'approval'];
 
     protected $casts = [
         'effect' => 'array',

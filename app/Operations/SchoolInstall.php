@@ -109,7 +109,7 @@ class SchoolInstall
      *
      * @return array{receipt: OperationReceipt, password: string}
      */
-    public static function apply(array $spec, string $digest, ?string $actor = null): array
+    public static function apply(array $spec, string $digest, ?string $actor = null, ?string $approval = null): array
     {
         $effect = self::preview($spec);
         if (! hash_equals($effect['digest'], $digest)) {
@@ -134,7 +134,7 @@ class SchoolInstall
 
         $settings = new SchoolSettings(School::firstOrFail());
         foreach ($effect['settings'] as $key => $value) {
-            $settings->apply($key, (string) $value, $settings->preview($key, (string) $value)['digest'], $actor);
+            $settings->apply($key, (string) $value, $settings->preview($key, (string) $value)['digest'], $actor, $approval);
         }
 
         $receipt = OperationReceipt::create([
@@ -142,6 +142,7 @@ class SchoolInstall
             'digest' => $effect['digest'],
             'effect' => $effect,
             'actor' => $actor,
+            'approval' => $approval,
         ]);
 
         return ['receipt' => $receipt, 'password' => $password];
