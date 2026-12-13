@@ -28,12 +28,12 @@
                 </select>
             </div>
             <div class="mb-4">
-                <label for="offering" class="block text-sm font-medium leading-6 text-gray-900">Grade</label>
-                <select required id="offering" name="offering" wire:model.live="selectedGrade"
+                <label for="offering" class="block text-sm font-medium leading-6 text-gray-900">Class</label>
+                <select required id="offering" name="offering" wire:model.live="selectedOffering"
                     class="mt-2 block w-full rounded-md border-0 py-1.5 pl-3 pr-10 text-gray-900 ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-indigo-600 sm:text-sm sm:leading-6">
                     <option value="0"></option>
                     @foreach ($this->offerings as $offering)
-                    <option value="{{ $offering->grade->id }}">{{ $offering->grade->name }}</option>
+                    <option value="{{ $offering->id }}">{{ $offering->displayName() }}</option>
                     @endforeach
                 </select>
             </div>

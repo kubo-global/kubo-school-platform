@@ -186,14 +186,4 @@ class Offering extends Model
     {
         return $query->where('schoolyear_id', $schoolyearId);
     }
-
-    public function enrolledFor($schoolyearId, $gradeId)
-    {
-        $offering = Offering::where('schoolyear_id', $schoolyearId)
-            ->where('grade_id', $gradeId)
-            ->with('enrollments')
-            ->first();
-
-        return $offering->enrollments;
-    }
 }
