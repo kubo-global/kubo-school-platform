@@ -163,4 +163,66 @@ class SupportAccessTest extends TestCase
             ->expectsOutputToContain('Nothing to remove')
             ->assertSuccessful();
     }
+
+    private function previewDigest(): string
+    {
+        return \App\Operations\SupportAccess::preview(15)['digest'];
+    }
+
+    #[Test]
+    public function a_preview_gives_nothing(): void
+    {
+        $this->artisan('kubo:support', ['--preview' => true])
+            ->expectsOutputToContain('A new KUBO Support account (system admin and admin), with a sign-in link valid 15 minutes.')
+            ->expectsOutputToContain('server: ')
+            ->expectsOutputToContain('digest: ')
+            ->assertSuccessful();
+
+        $this->assertFalse(User::where('first_name', 'KUBO')->where('last_name', 'Support')->exists());
+        $this->assertSame(0, \App\Models\OperationReceipt::count());
+    }
+
+    #[Test]
+    public function the_previewed_access_is_given_once_with_a_receipt(): void
+    {
+        $digest = $this->previewDigest();
+
+        $this->artisan('kubo:support', [
+            '--path' => true, '--apply' => true, '--digest' => $digest, '--by' => 'agent@mac', '--approval' => 'bextrust:ask-9',
+        ])->expectsOutputToContain('/support/login/')->assertSuccessful();
+
+        $receipt = \App\Models\OperationReceipt::sole();
+        $this->assertSame('support.access', $receipt->operation);
+        $this->assertSame('agent@mac', $receipt->actor);
+        $this->assertSame('bextrust:ask-9', $receipt->approval);
+
+        // The same yes does not give a second link.
+        $this->artisan('kubo:support', ['--path' => true, '--apply' => true, '--digest' => $digest])
+            ->expectsOutputToContain('Preview again')
+            ->assertFailed();
+        $this->assertSame(1, \App\Models\OperationReceipt::count());
+        $this->assertNotSame($digest, $this->previewDigest());
+    }
+
+    #[Test]
+    public function a_digest_from_another_server_or_made_up_gives_nothing(): void
+    {
+        \App\Support\Server::fake('rpi-kubo-albreda');
+        $albreda = $this->previewDigest();
+        \App\Support\Server::fake('rpi-kubo-theswallow');
+
+        $this->artisan('kubo:support', ['--path' => true, '--apply' => true, '--digest' => $albreda])->assertFailed();
+        $this->artisan('kubo:support', ['--path' => true, '--apply' => true, '--digest' => str_repeat('0', 64)])->assertFailed();
+        $this->assertFalse(User::where('first_name', 'KUBO')->where('last_name', 'Support')->exists());
+
+        \App\Support\Server::fake(null);
+    }
+
+    #[Test]
+    public function access_given_on_the_server_itself_leaves_a_receipt_too(): void
+    {
+        $this->artisan('kubo:support', ['--path' => true])->assertSuccessful();
+
+        $this->assertSame('support.access', \App\Models\OperationReceipt::sole()->operation);
+    }
 }
