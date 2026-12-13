@@ -568,7 +568,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.9.0"
+KUBO_VERSION="0.9.1"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1189,16 +1189,31 @@ has_support_path() {
 }
 
 cmd_support() {
-    local path lines
+    local path lines preview digest
     lookup "$1"
     [ -n "$WEB" ] || fail 1 "no web address for $SCHOOL. Add it as a fourth column in $KUBO_SCHOOLS (e.g. https://$SCHOOL.example)."
     head_ "Support sign-in on $SCHOOL  ($TARGET)"
     reach
     has_support_path || fail 1 "this server's KUBO cannot give a link for this computer yet. Deploy first." "kubo deploy $SCHOOL"
-    # It gives access to the school's data: an agent needs a yes for it.
-    PREVIEW="A KUBO Support account on $SCHOOL, and a sign-in link for it, valid 15 minutes."
-    needs_yes ""
-    path="$(remote 'php artisan kubo:support --path' | tail -1)"
+    # It gives access to all the school's data: a yes first, for exactly this
+    # access on this server, good for one link. A KUBO without a preview for it
+    # gives the link on --yes, or to a person who typed the command.
+    if remote 'php artisan help kubo:support 2>/dev/null | grep -q -- "--digest"'; then
+        need_approval kubo:support
+        preview="$(remote 'php artisan kubo:support --preview --minutes=15')" || fail 1 "$preview Nothing was changed."
+        say "$preview"
+        digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+        [ -n "$digest" ] || die "the preview gave no digest; nothing was changed."
+        PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
+        go_ahead "$digest" "Give KUBO Support this access on $SCHOOL?"
+        DIGEST="$digest"
+        path="$(remote 'php artisan kubo:support --minutes=15 --path --apply --digest="$1" --by="$2" ${3:+--approval="$3"}' \
+            "$digest" "$(by)" "$APPROVAL" 2>&1 | tail -1)"
+    else
+        PREVIEW="A KUBO Support account on $SCHOOL, and a sign-in link for it, valid 15 minutes."
+        needs_yes ""
+        path="$(remote 'php artisan kubo:support --path' | tail -1)"
+    fi
     case "$path" in /support/login/*) ;; *) die "no link came back: $path" ;; esac
     lines="$(printf 'Open this in your browser within 15 minutes, exactly as it is:\n\n  %s\n\nIt signs you in as KUBO Support. When you are done: kubo support %s done' "$WEB$path" "$SCHOOL")"
     say ""
@@ -1259,7 +1274,7 @@ teachers|<school> <file>|true|digest|class teachers from a list, accounts where 
 readiness|<school>|false|no|what the school still lacks
 open|<school> <key> <note>|true|no|write down something not known yet
 confirm|<school> <key>|true|no|a gap written down is settled
-support|<school>|true|yes|a KUBO Support account and a sign-in link, 15 minutes
+support|<school>|true|digest|a KUBO Support account and a sign-in link, 15 minutes; one yes gives one link
 support done|<school>|true|no|remove the KUBO Support account
 ssh|<school>|false|person|a shell on the server
 commands||false|no|this list
