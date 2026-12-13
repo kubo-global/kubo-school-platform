@@ -61,6 +61,8 @@ A school file can say what was not known when it was written, in `"unknown"` (se
 
 `kubo support <school>` makes a hidden "KUBO Support" account on the server, if there is none, and prints a sign-in link for it that works for 15 minutes. The server signs the link with its own key; the web address in front is the school's from your list, so the link opens from your computer over Ziti. Open it as it is printed: a link with anything changed after the address is refused. The account is admin on that school and does not show on the sign-in list.
 
+Before that, kubo shows what access it gives and asks. Every grant leaves a receipt on the server. An agent gets the preview and waits for a yes, and one yes gives one link (see *For agents*).
+
 `kubo support <school> done` removes the account again. When something the account did still points to it (a backup it ran, for example), it is kept but closed: archived, with no roles and a password nobody knows, and no link signs it in any more.
 
 ## For agents
@@ -83,8 +85,8 @@ kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <as
   exit 0: {"done": true, "digest": "e6f8...", "approval": "<ask>", "lines": ["Applied: ... Receipt 12."]}
 ```
 
-- `set`, `setup`, `import` and `teachers` go by a digest. For `import`, the digest covers every class list together.
-- `deploy` and `support` have no digest yet, so they need `--yes`.
+- `set`, `setup`, `import`, `teachers` and `support` go by a digest. For `import`, the digest covers every class list together. For `support`, one yes gives one link: after it, the next preview has another digest.
+- `deploy` has no digest yet, so it needs `--yes`.
 - `status` and `backups` answer with their lines, and `settings` and `readiness` with their fields.
 - `ssh` and the menu are for a person only.
 - The answer to `setup` holds the first account's password, once, as a person would see it. `import` previews counts and line numbers, never a pupil's name.
