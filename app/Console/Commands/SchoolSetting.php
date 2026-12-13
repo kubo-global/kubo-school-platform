@@ -77,7 +77,7 @@ class SchoolSetting extends Command
         }
         $rows = [];
         foreach (SchoolSettings::CATALOG as $key => $spec) {
-            $rows[] = [$key, $current[$key], implode(' | ', array_keys($spec['values'])), $spec['about']];
+            $rows[] = [$key, $current[$key], SchoolSettings::allowed($key), $spec['about']];
         }
         $this->table(['Setting', 'Now', 'Allowed', 'Meaning'], $rows);
 
