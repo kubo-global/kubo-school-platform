@@ -42,8 +42,15 @@ A headmaster downloads a full database backup (a gzipped MySQL dump,
   (`Authorization: Bearer <token>`).
 
   ```json
-  { "method": "scheduled", "destination": "usb", "status": "success", "size_bytes": 12345 }
+  { "method": "scheduled", "destination": "usb", "copy": "offsite", "status": "success", "size_bytes": 12345 }
   ```
+
+  `copy` says which kind of copy it is: `local` for a dump on the device, `offsite` once a copy
+  has left it (another machine, a USB drive). Without it a report counts as `local`. The
+  headmaster and admins see both on the dashboard and on **Backups**: a warning when there is no
+  copy on the device for 2 days, or none away from the school for 7, with the name and phone number
+  of whoever looks after the server (set on **Backups**). A download from **Backups** and
+  `kubo backup` count as offsite copies.
 
 ## Restore
 

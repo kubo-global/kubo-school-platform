@@ -51,7 +51,7 @@ class RouteAccessSmokeTest extends TestCase
             'health.incidents.index' => ['headmaster', 'caregiver'],
             'users.index' => ['headmaster', 'admin'],
             'settings.index' => ['headmaster', 'admin', 'systemAdmin'],
-            'backup.index' => ['systemAdmin'],
+            'backup.index' => ['headmaster', 'admin', 'systemAdmin'], // the status; downloading stays with systemAdmin
             'rollover.index' => ['systemAdmin'],
         ];
     }
