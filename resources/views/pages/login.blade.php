@@ -1,4 +1,4 @@
-<x-page title="Log in" bg-color='bg-[#0f1030]'>
+<x-page title="Log in" bg-color='bg-[#0f1030]' :flash="false">
     <a href="{{ route('student-login.select-grade') }}"
        style="top: max(1rem, env(safe-area-inset-top, 1rem))"
        class="fixed z-20 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white transition border rounded-lg shadow-lg right-4 bg-white/20 hover:bg-white/35 border-white/30 backdrop-blur-sm">
@@ -25,19 +25,17 @@
                 <p class="mt-3 text-lg italic font-light tracking-wide text-indigo-200/90">Empowering your school</p>
             </div>
 
-            @foreach ($errors->all() as $error)
-                <div class="flex items-center gap-2 p-3 mb-4 text-sm text-white border rounded-lg bg-red-500/25 border-red-300/40">
-                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/></svg>
-                    {{ $error }}
-                </div>
-            @endforeach
-
             <form method="POST" action="{{ route('login') }}" class="space-y-5">
                 @csrf
                 {{-- Type-to-search account picker — scales to schools with many staff, unlike a long dropdown. --}}
                 <div x-data="{
                         users: {{ \Illuminate\Support\Js::from($users->map(fn ($u) => ['id' => $u->id, 'name' => trim($u->first_name.' '.$u->last_name), 'pin' => (bool) $u->uses_pin])->values()) }},
                         query: '', selectedId: '', open: false, active: 0,
+                        {{-- After a wrong try the name stays chosen: only the password is typed again. --}}
+                        init() {
+                            const u = this.users.find(u => String(u.id) === {{ \Illuminate\Support\Js::from((string) old('id')) }});
+                            if (u) { this.$nextTick(() => { this.pick(u); document.getElementById('password').focus(); }); }
+                        },
                         get matches() {
                             const q = this.query.trim().toLowerCase();
                             return (q ? this.users.filter(u => u.name.toLowerCase().includes(q)) : this.users).slice(0, 8);
@@ -87,7 +85,12 @@
                 <div x-data="{ pin: false }" @account.window="pin = $event.detail.pin">
                     <label for="password" class="block mb-1.5 text-sm font-medium text-white/90" x-text="pin ? 'PIN' : 'Password'">Password</label>
                     <input name="password" id="password" type="password" required :inputmode="pin ? 'numeric' : 'text'" autocomplete="current-password"
-                        class="w-full px-3.5 py-2.5 text-white border rounded-lg appearance-none bg-white/10 border-white/25 placeholder-white/60 backdrop-blur-sm focus:outline-none focus:bg-white/20 focus:border-white/60 focus:ring-2 focus:ring-white/40 transition">
+                        @if ($errors->any()) aria-invalid="true" aria-describedby="signInProblem" @endif
+                        class="w-full px-3.5 py-2.5 text-white border rounded-lg appearance-none bg-white/10 placeholder-white/60 backdrop-blur-sm focus:outline-none focus:bg-white/20 focus:border-white/60 focus:ring-2 focus:ring-white/40 transition {{ $errors->any() ? 'border-amber-300' : 'border-white/25' }}">
+                    {{-- What went wrong, where the next try happens: under the field, not in a banner. --}}
+                    @if ($errors->any())
+                        <p id="signInProblem" role="alert" class="mt-2 text-sm font-medium text-brand-gold">{{ $errors->first() }}</p>
+                    @endif
                     {{-- A school has no mail to send a reset link through: whoever
                          manages the staff accounts resets it, so say who to ask. --}}
                     <p class="mt-1.5 text-sm text-white/70">Forgot it? The headmaster can reset it for you.</p>

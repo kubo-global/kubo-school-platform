@@ -9,6 +9,9 @@
     // simple "centered card of content" pattern pass wrap=true.
     'wrap' => false,
     'width' => 'max-w-4xl',
+    // The flash region above the content. A page that shows its own messages
+    // where they belong (the sign-in screen, under the password) turns it off.
+    'flash' => true,
 ])
 
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -124,7 +127,7 @@
                 {{-- Flash region: aligned with the page content's horizontal padding
                      (not edge-to-edge) and only rendered when there is something to
                      show, so it doesn't sit as a detached full-width band. --}}
-                @if ($errors->any() || session('success') || session('error') || session('warning'))
+                @if ($flash && ($errors->any() || session('success') || session('error') || session('warning')))
                 <div class="px-4 pt-6 sm:px-6 lg:px-8">
                     @if ($errors->any())
                     <x-error class='mb-4'>
