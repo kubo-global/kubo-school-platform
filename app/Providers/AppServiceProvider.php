@@ -87,6 +87,9 @@ class AppServiceProvider extends ServiceProvider
             })
             ->where('roles.name', 'system_admin')
             ->where('users.archived', false)
+            // The KUBO Support account (kubo:support) is not the school's own
+            // system admin: while it exists, headmasters keep backups and rollover.
+            ->whereNot(fn ($q) => $q->where('users.first_name', 'KUBO')->where('users.last_name', 'Support'))
             ->exists();
 
         $this->app->instance($key, $exists);

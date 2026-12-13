@@ -4,25 +4,47 @@ namespace App\Http\Controllers\NewInterfaceControllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\BackupLog;
+use App\Models\School;
+use App\Models\SchoolConfig;
+use App\Support\BackupStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Process;
 
 class BackupController extends Controller
 {
     /**
-     * Backup status page — shows history and warnings.
+     * Backup status page: the copy on the server and the copy away from the
+     * school, whom to call when one is late, and the recent backups. Seen by
+     * the headmaster and admins; downloading stays with whoever manages backups.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $lastBackup = BackupLog::lastSuccessful();
-        $isOverdue = BackupLog::isOverdue(7);
-        $recentLogs = BackupLog::latest()->take(20)->get();
+        abort_unless(BackupStatus::canSee($request->user()), 403);
 
         return view('pages.backup.index', [
-            'lastBackup' => $lastBackup,
-            'isOverdue' => $isOverdue,
-            'recentLogs' => $recentLogs,
+            'copies' => BackupStatus::copies(),
+            'contact' => BackupStatus::contact(),
+            'recentLogs' => BackupLog::latest()->latest('id')->take(20)->get(),
+            'canDownload' => $request->user()->can('manage backups'),
+            'canSetContact' => $request->user()->can('manage settings') || $request->user()->can('manage backups'),
         ]);
+    }
+
+    /** Whom the school calls when backups are late. */
+    public function updateContact(Request $request)
+    {
+        abort_unless($request->user()->can('manage settings') || $request->user()->can('manage backups'), 403);
+        $validated = $request->validate(['contact' => 'nullable|string|max:200']);
+        $school = School::first() ?? abort(409, 'No school is set up yet.');
+
+        $contact = trim((string) ($validated['contact'] ?? ''));
+        if ($contact === '') {
+            SchoolConfig::where('school_id', $school->id)->where('key', SchoolConfig::BACKUP_CONTACT)->delete();
+        } else {
+            SchoolConfig::updateOrCreate(['school_id' => $school->id, 'key' => SchoolConfig::BACKUP_CONTACT], ['value' => $contact]);
+        }
+
+        return redirect()->route('backup.index')->with('success', $contact === '' ? 'Contact removed.' : 'Saved. This is who the school is told to call when backups are late.');
     }
 
     /**
@@ -56,7 +78,7 @@ class BackupController extends Controller
         $result = Process::run($cmd);
 
         if (! $result->successful() || !file_exists($tempPath) || filesize($tempPath) < 100) {
-            BackupLog::recordFailure('manual', 'download', trim($result->errorOutput().' '.$result->output()) ?: 'mysqldump produced no usable file', auth()->id());
+            BackupLog::recordFailure('manual', 'download', trim($result->errorOutput().' '.$result->output()) ?: 'mysqldump produced no usable file', auth()->id(), BackupLog::OFFSITE);
 
             // Clean up
             if (file_exists($tempPath)) {
@@ -67,7 +89,8 @@ class BackupController extends Controller
         }
 
         $size = filesize($tempPath);
-        BackupLog::recordSuccess('manual', 'download', $size, $filename, auth()->id());
+        // The file leaves the server with whoever downloads it.
+        BackupLog::recordSuccess('manual', 'download', $size, $filename, auth()->id(), BackupLog::OFFSITE);
 
         return response()->download($tempPath, $filename, [
             'Content-Type' => 'application/gzip',
@@ -77,7 +100,10 @@ class BackupController extends Controller
     /**
      * API endpoint for external backup tools to report status.
      * POST /api/backup/report with JSON body:
-     * { "method": "scheduled", "destination": "usb", "status": "success", "size_bytes": 12345 }
+     * { "method": "scheduled", "destination": "usb", "copy": "offsite", "status": "success", "size_bytes": 12345 }
+     *
+     * "copy" is "local" (on this server) or "offsite" (it left the server);
+     * without it a report counts as local.
      *
      * DevOps can call this from their backup scripts to keep KUBO informed.
      */
@@ -86,6 +112,7 @@ class BackupController extends Controller
         $validated = $request->validate([
             'method' => 'required|string|in:scheduled,external,manual',
             'destination' => 'required|string',
+            'copy' => 'nullable|string|in:'.implode(',', BackupLog::COPIES),
             'status' => 'required|string|in:success,failed',
             'size_bytes' => 'nullable|integer',
             'file_path' => 'nullable|string',
@@ -98,12 +125,16 @@ class BackupController extends Controller
                 $validated['destination'],
                 $validated['size_bytes'] ?? null,
                 $validated['file_path'] ?? null,
+                null,
+                $validated['copy'] ?? BackupLog::LOCAL,
             );
         } else {
             BackupLog::recordFailure(
                 $validated['method'],
                 $validated['destination'],
                 $validated['error'] ?? 'Unknown error',
+                null,
+                $validated['copy'] ?? BackupLog::LOCAL,
             );
         }
 

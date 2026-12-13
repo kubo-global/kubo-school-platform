@@ -167,6 +167,14 @@ foreach (App\Models\SchoolConfig::pluck("value", "key") as $k => $v) {
 echo "classes:   ".App\Models\Offering::count()."\n";
 echo "pupils:    ".App\Models\Enrollment::count()." enrolments\n";
 echo "marks:     ".App\Models\Assessment::count()." assessments, ".App\Models\AssessmentScore::count()." scores\n";
+if (Illuminate\Support\Facades\Schema::hasColumn("backup_logs", "copy")) {
+    foreach (App\Support\BackupStatus::copies() as $i => $r) {
+        echo str_pad($i ? "" : "backups:", 11).App\Support\BackupStatus::WHERE[$r["copy"]]." ".App\Support\BackupStatus::when($r["last"]).($r["late"] ? ", LATE" : "")."\n";
+    }
+} elseif (Illuminate\Support\Facades\Schema::hasTable("backup_logs")) {
+    $b = App\Models\BackupLog::lastSuccessful();
+    echo "backups:   ".($b ? $b->created_at->diffForHumans() : "none reported")." (this KUBO does not tell local and away apart yet)\n";
+}
 '"'"' 2>&1 | grep -v "^$"
 echo "disk:      $(df -h . | awk "NR==2 {print \$4\" free of \"\$2}")"
 echo "up since:  $(uptime -s 2>/dev/null || uptime)"
@@ -202,15 +210,16 @@ echo "$out"
 
 # KUBO's dashboard counts only the backups in its own list (backup_logs): a dump
 # made here is written into it, so the school sees "Backed up ..." and not "No
-# backups yet". Through BackupLog, which every KUBO version on the schools has.
+# backups yet". Through BackupLog, which every KUBO version on the schools has; it
+# is a copy away from the school ("offsite"), an argument older versions ignore.
 # Best effort: a backup that worked stays a backup when the list cannot be written.
 RECORD_SCRIPT='
 KUBO_STATUS="$1" KUBO_SIZE="$2" KUBO_FILE="$3" KUBO_ERROR="$4" php artisan tinker --execute='"'"'
 $status = getenv("KUBO_STATUS");
 $where = "kubo backup, copied off the server";
 $status === "success"
-    ? App\Models\BackupLog::recordSuccess("external", $where, (int) getenv("KUBO_SIZE"), getenv("KUBO_FILE"))
-    : App\Models\BackupLog::recordFailure("external", $where, (string) getenv("KUBO_ERROR"));
+    ? App\Models\BackupLog::recordSuccess("external", $where, (int) getenv("KUBO_SIZE"), getenv("KUBO_FILE"), null, "offsite")
+    : App\Models\BackupLog::recordFailure("external", $where, (string) getenv("KUBO_ERROR"), null, "offsite");
 echo "recorded\n";
 '"'"' 2>/dev/null | grep -qx recorded
 '
@@ -388,7 +397,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.7.2"
+KUBO_VERSION="0.8.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots

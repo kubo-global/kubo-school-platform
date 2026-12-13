@@ -30,8 +30,10 @@ class HeadmasterSysadminFallbackTest extends TestCase
     #[Test]
     public function headmaster_loses_fallback_once_system_admin_is_assigned()
     {
+        // The Backups page shows everyone in charge the status; downloading a
+        // dump is what manage backups still guards.
         $this->actingAs($this->headmaster)
-            ->get(route('backup.index'))
+            ->get(route('backup.download'))
             ->assertForbidden();
     }
 
@@ -54,7 +56,7 @@ class HeadmasterSysadminFallbackTest extends TestCase
         // admin doesn't have manage backups by default and the fallback
         // only extends to headmaster, so admin still gets 403.
         $this->actingAs($this->admin)
-            ->get(route('backup.index'))
+            ->get(route('backup.download'))
             ->assertForbidden();
     }
 }
