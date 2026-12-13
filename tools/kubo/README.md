@@ -43,7 +43,7 @@ The school list, school files and class or teacher lists stay on your own machin
 - Access is your own ssh key. kubo holds no secrets. The backup reads the database password on the server from the app's `.env` and passes it in `MYSQL_PWD`, never on a command line.
 - Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
 - A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
-- A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. Afterwards kubo checks that the server is on the commit it previewed.
+- A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. The deploy leaves a receipt on the server.
 
 ## Pupils and teachers
 
@@ -85,8 +85,7 @@ kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <as
   exit 0: {"done": true, "digest": "e6f8...", "approval": "<ask>", "lines": ["Applied: ... Receipt 12."]}
 ```
 
-- `set`, `setup`, `import`, `teachers` and `support` go by a digest. For `import`, the digest covers every class list together. For `support`, one yes gives one link: after it, the next preview has another digest.
-- `deploy` has no digest yet, so it needs `--yes`.
+- Every command that changes something goes by a digest: `set`, `setup`, `import`, `teachers`, `support` and `deploy`. For `import`, the digest covers every class list together. For `support`, one yes gives one link: after it, the next preview has another digest. For `deploy`, it covers the commit the server is on, the commit to deploy and the local changes deploy.sh would discard. deploy.sh then puts exactly that commit live, even if someone merged in between.
 - `status` and `backups` answer with their lines, and `settings` and `readiness` with their fields.
 - `ssh` and the menu are for a person only.
 - The answer to `setup` holds the first account's password, once, as a person would see it. `import` previews counts and line numbers, never a pupil's name.
