@@ -37,7 +37,7 @@
           </form>
         @endif
         @if ($term)
-          <a href="{{ route('term-report.print-for-class', [$offering->schoolyear_id, $term->id, $offering->grade_id]) }}" target="_blank" rel="noopener"
+          <a href="{{ route('term-report.print-for-class', [$offering, $term->id]) }}" target="_blank" rel="noopener"
             class="px-4 py-2.5 text-sm font-semibold rounded-lg text-indigo-700 bg-white ring-1 ring-indigo-200 hover:bg-indigo-50">Report cards (PDF)</a>
         @endif
       </div>

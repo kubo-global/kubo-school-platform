@@ -7,7 +7,6 @@ use App\Domain\Reporting\Repositories\NewTermReportRepository;
 use App\Domain\Reporting\Services\PositionService;
 use App\Domain\Reporting\Services\ReportGeneratorService;
 use App\Models\Enrollment;
-use App\Models\Grade;
 use App\Http\Controllers\Controller;
 use App\Models\Offering;
 use App\Models\School;
@@ -264,29 +263,29 @@ class ReportController extends Controller
         ];
     }
 
-    public function generateClassTermReport($schoolyearId, $termId, $gradeId)
+    /**
+     * Every card of one class for a term. By class, not by grade: a grade with
+     * several classes (1A to 1F) has one bundle per class.
+     */
+    public function generateClassTermReport(Offering $offering, $termId)
     {
         $term = Term::findOrFail($termId);
+        abort_unless((int) $term->schoolyear_id === (int) $offering->schoolyear_id, 404);
         $school = $this->resolveSchool();
         $reportService = new ReportGeneratorService();
 
-        $enrollments = (new Offering())->enrolledFor($schoolyearId, $gradeId);
-        $classTermReport = new ClassTermReportRepository($enrollments, $term, $school);
+        $classTermReport = new ClassTermReportRepository($offering->enrollments, $term, $school);
 
         $reports = $reportService->generateClassReportPdf($classTermReport)
             ->filter(fn ($r) => $r['sat'] ?? true)->values();   // skip did-not-sit pupils
 
         $view = $this->termCardView();
         $extra = in_array($view, self::CARDS_WITH_POSITION, true)
-            ? $this->cardExtras(
-                Offering::where('schoolyear_id', $schoolyearId)->where('grade_id', $gradeId)->first(),
-                $term,
-                $school,
-            )
+            ? $this->cardExtras($offering, $term, $school)
             : [];
 
         $pdf = PDF::loadView($view, ['reports' => $reports] + $extra)->setPaper('a5');
 
-        return $pdf->download(Grade::find($gradeId)->name . '-results.pdf');
+        return $pdf->download($offering->displayName() . '-results.pdf');
     }
 }

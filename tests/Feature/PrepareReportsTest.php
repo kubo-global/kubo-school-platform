@@ -140,7 +140,7 @@ class PrepareReportsTest extends TestCase
         Livewire::actingAs($this->headmaster)
             ->test(\App\Livewire\Termreports::class)
             ->set('selectedSchoolyear', $this->schoolyear->id)
-            ->set('selectedGrade', $offering->grade_id)
+            ->set('selectedOffering', $offering->id)
             ->set('selectedTerm', $this->term->id)
             ->call('prepareReports')
             ->assertRedirect(route('term-report.prepare', ['offering' => $offering->id, 'term' => $this->term->id]));
