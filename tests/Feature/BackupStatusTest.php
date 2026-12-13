@@ -107,16 +107,27 @@ class BackupStatusTest extends TestCase
     }
 
     #[Test]
-    public function the_headmaster_sees_the_backups_page_without_the_download(): void
+    public function the_headmaster_sees_the_two_copies_and_nothing_technical(): void
     {
         // A school system admin exists (TestCase), so downloading is theirs.
+        BackupLog::recordSuccess('scheduled', '/var/backups/kubo on the Pi', 1000);
+
+        // The headmaster: the two copies, nothing technical.
         $this->actingAs($this->headmaster)->get(route('backup.index'))
             ->assertOk()
-            ->assertSee("No backup on the school's server yet")
-            ->assertDontSee('Download backup now');
+            ->assertSee('No backup away from the school yet')
+            ->assertDontSee('Download backup now')
+            ->assertDontSee('Recent backups')
+            ->assertDontSee('/var/backups/kubo on the Pi')
+            ->assertDontSee('For IT administrators');
 
+        // Whoever looks after the server: the list, the download, the IT notes.
         $this->actingAs($this->systemAdmin)->get(route('backup.index'))
-            ->assertOk()->assertSee('Download backup now');
+            ->assertOk()
+            ->assertSee('Download backup now')
+            ->assertSee('Recent backups')
+            ->assertSee('/var/backups/kubo on the Pi')
+            ->assertSee('For IT administrators');
 
         $this->actingAs($this->teacher)->get(route('backup.index'))->assertForbidden();
     }
