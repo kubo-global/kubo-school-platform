@@ -200,16 +200,37 @@ ls -1t "$HOME"/kubo-backups/kubo-*.sql.gz | tail -n +4 | xargs rm -f
 echo "$out"
 '
 
+# KUBO's dashboard counts only the backups in its own list (backup_logs): a dump
+# made here is written into it, so the school sees "Backed up ..." and not "No
+# backups yet". Through BackupLog, which every KUBO version on the schools has.
+# Best effort: a backup that worked stays a backup when the list cannot be written.
+RECORD_SCRIPT='
+KUBO_STATUS="$1" KUBO_SIZE="$2" KUBO_FILE="$3" KUBO_ERROR="$4" php artisan tinker --execute='"'"'
+$status = getenv("KUBO_STATUS");
+$where = "kubo backup, copied off the server";
+$status === "success"
+    ? App\Models\BackupLog::recordSuccess("external", $where, (int) getenv("KUBO_SIZE"), getenv("KUBO_FILE"))
+    : App\Models\BackupLog::recordFailure("external", $where, (string) getenv("KUBO_ERROR"));
+echo "recorded\n";
+'"'"' 2>/dev/null | grep -qx recorded
+'
+
+record_backup() {
+    remote "$RECORD_SCRIPT" "$@" || say "  (KUBO's own backup list could not be updated; the dashboard does not know of this one)"
+}
+
 backup() {
-    local remote_file local_dir
+    local remote_file local_dir file
     say "Backing up the database..."
-    remote_file="$(remote "$BACKUP_SCRIPT")" || die "backup failed on the server; nothing was changed."
+    remote_file="$(remote "$BACKUP_SCRIPT")" || { record_backup failed 0 "" "the dump failed on the server"; die "backup failed on the server; nothing was changed."; }
     remote_file="$(printf '%s' "$remote_file" | tail -1)"
     local_dir="$BACKUP_DIR/$SCHOOL"
+    file="$local_dir/$(basename "$remote_file")"
     mkdir -p "$local_dir"
-    scp -q $SSH_OPTS "$TARGET:$remote_file" "$local_dir/" || die "the dump is on the server ($remote_file) but copying it here failed."
+    scp -q $SSH_OPTS "$TARGET:$remote_file" "$local_dir/" || { record_backup failed 0 "" "copying the dump off the server failed"; die "the dump is on the server ($remote_file) but copying it here failed."; }
     say "  on the server: $remote_file"
-    say "  on this Mac:   $local_dir/$(basename "$remote_file")  ($(du -h "$local_dir/$(basename "$remote_file")" | cut -f1))"
+    say "  on this Mac:   $file  ($(du -h "$file" | cut -f1))"
+    record_backup success "$(wc -c <"$file" | tr -d ' ')" "$(basename "$remote_file")" ""
 }
 
 cmd_backup() {
@@ -367,7 +388,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.7.1"
+KUBO_VERSION="0.7.2"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
