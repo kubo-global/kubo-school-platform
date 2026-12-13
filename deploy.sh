@@ -50,13 +50,13 @@ line() { printf '%s│%s  %s\n' "$C_DIM" "$C_OFF" "$*"; }
 step() {
     local label="$1" fn="$2" t0=$SECONDS rc=0
     NOTE=""
-    [ "$TTY" = 1 ] && printf '%s◇%s  %-14s%s...%s' "$C_DIM" "$C_OFF" "$label" "$C_GREY" "$C_OFF"
+    [ "$TTY" = 1 ] && printf '%s◇%s  %-14s%s  ...%s' "$C_DIM" "$C_OFF" "$label" "$C_GREY" "$C_OFF"
     printf '\n==> %s\n' "$label" >>"$LOG"
     "$fn" >"$OUT" 2>&1 || rc=$?
     cat "$OUT" >>"$LOG"
     [ "$TTY" = 1 ] && printf '\r\033[K'
     if [ "$rc" -ne 0 ]; then
-        printf '%s✗%s  %-14s%sfailed%s  %s%ss%s\n' "$C_RED" "$C_OFF" "$label" "$C_RED" "$C_OFF" "$C_GREY" $((SECONDS - t0)) "$C_OFF"
+        printf '%s✗%s  %-14s%s%3ss%s  %sfailed%s\n' "$C_RED" "$C_OFF" "$label" "$C_GREY" $((SECONDS - t0)) "$C_OFF" "$C_RED" "$C_OFF"
         bar
         grep -v '^[[:space:]]*$' "$OUT" | tail -n 20 | sed "s/^/${C_DIM}│${C_OFF}    /"
         bar
@@ -64,7 +64,8 @@ step() {
         line "The site is brought back up."
         exit "$rc"
     fi
-    printf '%s●%s  %-14s%-38s %s%ss%s\n' "$C_BLUE" "$C_OFF" "$label" "$NOTE" "$C_GREY" $((SECONDS - t0)) "$C_OFF"
+    # The time in a fixed column after the name: a result of any length fits after it.
+    printf '%s●%s  %-14s%s%3ss%s  %s\n' "$C_BLUE" "$C_OFF" "$label" "$C_GREY" $((SECONDS - t0)) "$C_OFF" "$NOTE"
 }
 
 plural() { [ "$1" = 1 ] && echo "$1 $2" || echo "$1 ${2}s"; }
