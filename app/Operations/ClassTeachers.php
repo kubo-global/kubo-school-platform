@@ -103,7 +103,7 @@ class ClassTeachers
     }
 
     /** @return array{receipt: OperationReceipt, new: string[]} the names of the new accounts */
-    public static function apply(string $csv, string $digest, ?string $actor = null): array
+    public static function apply(string $csv, string $digest, ?string $actor = null, ?string $approval = null): array
     {
         $effect = self::preview($csv);
         if (! hash_equals($effect['digest'], $digest)) {
@@ -147,6 +147,7 @@ class ClassTeachers
             'digest' => $effect['digest'],
             'effect' => $effect,
             'actor' => $actor,
+            'approval' => $approval,
         ]);
 
         return ['receipt' => $receipt, 'new' => $new];

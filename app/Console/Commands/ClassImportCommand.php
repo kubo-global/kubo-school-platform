@@ -29,7 +29,8 @@ class ClassImportCommand extends Command
         {--class= : The class within the grade, e.g. A}
         {--apply : Import; needs --digest from the preview}
         {--digest= : The digest the preview printed}
-        {--by= : Who applies it, kept on the receipt}';
+        {--by= : Who applies it, kept on the receipt}
+        {--approval= : The approval this apply carries out (e.g. a Bextrust ask), kept on the receipt}';
 
     protected $description = 'List classes, or preview and apply a class list import (counts only, no names).';
 
@@ -65,7 +66,7 @@ class ClassImportCommand extends Command
             if ($digest === '') {
                 throw new InvalidArgumentException('--apply needs --digest from the preview.');
             }
-            $receipt = ClassImport::apply($csv, $offering, $digest, $this->option('by') ?: null);
+            $receipt = ClassImport::apply($csv, $offering, $digest, $this->option('by') ?: null, $this->option('approval') ?: null);
             $this->line("Imported {$receipt->effect['add']} pupils into {$receipt->effect['class']}. Receipt {$receipt->id}.");
 
             return self::SUCCESS;

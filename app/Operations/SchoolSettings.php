@@ -143,9 +143,9 @@ class SchoolSettings
      * Apply a previewed effect. $digest must match the preview computed now;
      * a changed setting or a different request is refused.
      */
-    public function apply(string $key, string $value, string $digest, ?string $actor = null): OperationReceipt
+    public function apply(string $key, string $value, string $digest, ?string $actor = null, ?string $approval = null): OperationReceipt
     {
-        return DB::transaction(function () use ($key, $value, $digest, $actor) {
+        return DB::transaction(function () use ($key, $value, $digest, $actor, $approval) {
             $effect = $this->preview($key, $value);
             if (! hash_equals($effect['digest'], $digest)) {
                 throw new RuntimeException('The setting is not what the preview showed (digest differs). Preview again.');
@@ -167,6 +167,7 @@ class SchoolSettings
                 'digest' => $effect['digest'],
                 'effect' => $effect,
                 'actor' => $actor,
+                'approval' => $approval,
             ]);
         });
     }

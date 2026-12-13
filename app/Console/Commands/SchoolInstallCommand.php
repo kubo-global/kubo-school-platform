@@ -22,7 +22,8 @@ class SchoolInstallCommand extends Command
         {file : The school file (JSON)}
         {--apply : Set the school up; needs --digest from the preview}
         {--digest= : The digest the preview printed}
-        {--by= : Who applies it, kept on the receipt}';
+        {--by= : Who applies it, kept on the receipt}
+        {--approval= : The approval this apply carries out (e.g. a Bextrust ask), kept on the receipt}';
 
     protected $description = 'Set up a fresh install from a school file (preview first, then apply with its digest).';
 
@@ -45,7 +46,7 @@ class SchoolInstallCommand extends Command
             if ($digest === '') {
                 throw new InvalidArgumentException('--apply needs --digest from the preview.');
             }
-            $result = SchoolInstall::apply($spec, $digest, $this->option('by') ?: null);
+            $result = SchoolInstall::apply($spec, $digest, $this->option('by') ?: null, $this->option('approval') ?: null);
             $admin = $result['receipt']->effect['admin'];
 
             $this->line("Set up: {$result['receipt']->effect['school']['name']}. Receipt {$result['receipt']->id}.");
