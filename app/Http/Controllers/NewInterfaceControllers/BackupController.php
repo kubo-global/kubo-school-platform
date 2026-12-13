@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BackupLog;
 use App\Models\School;
 use App\Models\SchoolConfig;
+use App\Operations\SchoolSettings;
 use App\Support\BackupStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Process;
@@ -39,12 +40,14 @@ class BackupController extends Controller
         $validated = $request->validate(['contact' => 'nullable|string|max:200']);
         $school = School::first() ?? abort(409, 'No school is set up yet.');
 
+        // The same operation as `kubo set <school> backup_contact`, so the page
+        // leaves a receipt too.
         $contact = trim((string) ($validated['contact'] ?? ''));
-        if ($contact === '') {
-            SchoolConfig::where('school_id', $school->id)->where('key', SchoolConfig::BACKUP_CONTACT)->delete();
-        } else {
-            SchoolConfig::updateOrCreate(['school_id' => $school->id, 'key' => SchoolConfig::BACKUP_CONTACT], ['value' => $contact]);
-        }
+        $settings = new SchoolSettings($school);
+        $value = $contact === '' ? SchoolSettings::NONE : $contact;
+        $user = $request->user();
+        $settings->apply(SchoolConfig::BACKUP_CONTACT, $value, $settings->preview(SchoolConfig::BACKUP_CONTACT, $value)['digest'],
+            "user:{$user->id} {$user->first_name} {$user->last_name}");
 
         return redirect()->route('backup.index')->with('success', $contact === '' ? 'Contact removed.' : 'Saved. This is who the school is told to call when backups are late.');
     }

@@ -74,10 +74,7 @@ class SchoolInstall
             SchoolReadiness::validKey((string) $key);
         }
         foreach ($spec['settings'] ?? [] as $key => $value) {
-            $entry = SchoolSettings::CATALOG[$key] ?? throw new InvalidArgumentException("Unknown setting '{$key}'.");
-            if (! array_key_exists((string) $value, $entry['values'])) {
-                throw new InvalidArgumentException("'{$value}' is not a value of {$key}.");
-            }
+            SchoolSettings::valueFor((string) $key, (string) $value);
         }
 
         $classes = [];
