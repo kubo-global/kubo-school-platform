@@ -110,7 +110,12 @@ class BextrustProtocolTest extends TestCase
         $e = $this->preview();
 
         $this->assertSame('Import 3 pupils into Grade 1 A (1 girl, 2 boys).', $e['says']);
-        $this->assertSame(['added' => 3, 'skipped' => 0, 'list' => 'sha-256:'.hash_file('sha256', ClassImport::folder().'/'.$this->file)], $e['result']);
+        $this->assertSame(['added' => 3, 'skipped' => 0], $e['result']);
+        $this->assertSame([
+            'fields' => ['first_name', 'last_name', 'birth_date'],
+            'source' => 'sha-256:'.hash_file('sha256', ClassImport::folder().'/'.$this->file),
+            'where' => 'the class list protocol-test.csv on rpi-kubo-test',
+        ], $e['withheld']);
         $this->assertSame(['pupils' => 0], $e['changes'][0]['before']);
         $this->assertCount(4, $e['changes']);
         $this->assertSame(Protocol::digest($e), $e['digest']);
