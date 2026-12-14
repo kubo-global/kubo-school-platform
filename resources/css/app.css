@@ -1,5 +1,32 @@
 @import "tailwindcss";
 
+/* The KUBO brand fonts (the same files as kubo.global), served from the school
+   server itself: a school has no internet, so nothing may come from elsewhere.
+   Work Sans for everything, Sue Ellen Francisco for the odd handwritten note. */
+@font-face {
+    font-family: 'Work Sans';
+    font-style: normal;
+    font-weight: 400 900;
+    font-display: swap;
+    src: url('/fonts/work-sans-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Work Sans';
+    font-style: normal;
+    font-weight: 400 900;
+    font-display: swap;
+    src: url('/fonts/work-sans-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'Sue Ellen Francisco';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('/fonts/sue-ellen-francisco-latin.woff2') format('woff2');
+}
+
 /* Hide Alpine x-show/x-cloak elements (e.g. modals) until Alpine initialises,
    so they don't flash on page load. */
 [x-cloak] { display: none !important; }
@@ -16,15 +43,52 @@
     button:disabled {
         cursor: not-allowed;
     }
+
+    /* One focus mark for everything a keyboard can reach: a thick KUBO-blue ring
+       with a gap, as on kubo.global, visible on white, the canvas and a yellow button.
+       :where() keeps it at zero specificity, so a control that styles its own
+       focus still wins. See docs/design-system.md. */
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+        outline: 3px solid var(--color-focus);
+        outline-offset: 2px;
+    }
+
+    /* Motion is a courtesy, not a requirement: honour a device set to reduce it. */
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
 }
 
 @theme {
-    --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+    /* The KUBO brand font, bundled (see the @font-face rules above). */
+    --font-sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-hand: 'Sue Ellen Francisco', 'Work Sans', cursive;
+
+    /* The KUBO brand guide (kubo.global). Blue is the brand: structure, links,
+       navigation. Yellow is the action: the one main button of a screen, nothing
+       else. Cards have square corners. The website's cream surface is left out
+       on purpose: a work tool sits on neutral white, so the grade colours and
+       status labels show true and the screen matches the white printout. */
+    --color-brand-blue: #4a76b9;
+    --color-brand-blue-dark: #3a5d95;   /* blue text on white, 6.6:1 */
+    --color-brand-yellow: #ffcd31;
 
     /* Quiet, near-white canvas (same cool grey family as the sidebar) so white
        cards and the header still read, without a loud tint on the main area. */
     --color-canvas: #fafbfc;
-    --color-ink: #0c0822;
+
+    /* Text and control tokens. Their contrast is checked by kubo:design-check
+       (pairs in config/design.php), so a change here that drops below AA fails
+       the tests. */
+    --color-ink: #0c0822;          /* body text and headings: 19.6:1 on white */
+    --color-ink-muted: #5f5a69;    /* the brand's muted text: 6.7:1 on white, 6.4:1 on the canvas */
+    --color-control: #5f5a69;      /* field and checkbox edges: a field must show (3:1) */
+    --color-focus: #4a76b9;        /* the focus ring, brand blue */
 
     /* KUBO brand "dark slate blue" (#3d5494, from afrodidact.org/kubo), mapped
        onto the indigo scale so every existing indigo accent — logo, links,
