@@ -13,6 +13,8 @@
 #   kubo setup <school> <file> set up a fresh install from a school file: preview, ask, apply
 #   kubo photo <school> [<file>|remove]   the school photo on the login page: preview, ask, apply
 #   kubo logo <school> [<file>|remove]    the school crest, on the login page and the reports
+#   kubo structure <school> [<file>]  the shape of the running school as one file; with a file:
+#                              preview every change, ask, apply (grades, subjects, classes, terms, periods, modules)
 #   kubo import <school> [<folder or file> [<grade> <class>]]
 #                              load class lists: preview all (counts, never names), ask, import
 #   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
@@ -649,9 +651,52 @@ cmd_image() {
     result "$out" "$(done_fields)"
 }
 
+# --- structure -------------------------------------------------------------------
+# Through KUBO's own `kubo:structure`: the shape of the running school as one file
+# (grades, subjects, the classes of this year with their subjects and teachers,
+# terms, periods, modules). Without a file it prints the shape now, the place to
+# start; with one, the file goes to the server, the preview lists every change in
+# words with a digest, and only that digest is applied, with a receipt.
+
+cmd_structure() {
+    local file="${2:-}" preview digest out tmp=".kubo-structure.json"
+    lookup "$1"
+    [ -z "$file" ] || [ -f "$file" ] || fail 2 "no structure file at $file" "kubo structure $SCHOOL > $SCHOOL-structure.json"
+    [ -n "$JSON" ] || [ -n "$file" ] || [ ! -t 1 ] || head_ "The structure of $SCHOOL  ($TARGET)"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:structure "' \
+        || fail 1 "this server's KUBO has no kubo:structure yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -z "$file" ]; then
+        out="$(remote 'php artisan kubo:structure')" || fail 1 "$out"
+        if [ -n "$JSON" ]; then
+            printf '{"school":%s,"command":"structure","structure":%s}\n' "$(jstr "$SCHOOL")" "$out"
+        else
+            printf '%s\n' "$out"
+        fi
+        return 0
+    fi
+    head_ "The structure of $SCHOOL  ($TARGET)"
+    need_approval kubo:structure
+    CLEANUP="rm -f \"\$HOME/$tmp\""
+    scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the structure file."
+    preview="$(remote 'php artisan kubo:structure "$HOME/$1"' "$tmp")" || { cleanup; fail 1 "$preview Nothing was changed."; }
+    say "$preview"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
+    case "$preview" in *"applying changes nothing"*) cleanup; say ""; say "Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
+
+    go_ahead "$digest" "Change the structure of $SCHOOL like this?"
+    DIGEST="$digest"
+    out="$(remote 'php artisan kubo:structure "$HOME/$1" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}; rc=$?; rm -f "$HOME/$1"; exit $rc' \
+        "$tmp" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not applied: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
+}
+
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.10.0"
+KUBO_VERSION="0.11.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1440,8 +1485,9 @@ deploy|<school>|true|digest|preview what changes, back up, deploy exactly the pr
 settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
-photo|<school> [<file>|remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
-logo|<school> [<file>|remove]|true|digest|the school crest, on the login page and the reports, with a receipt; without a file, what is set
+structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules); with a file, the changes, with a receipt
+photo|<school> [<file> or remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
+logo|<school> [<file> or remove]|true|digest|the school crest, on the login page and the reports, with a receipt; without a file, what is set
 import|<school> [<folder or file> [<grade> <class>]]|true|digest|class lists; previews show counts and line numbers, never names
 teachers|<school> <file>|true|digest|class teachers from a list, accounts where needed
 readiness|<school>|false|no|what the school still lacks
@@ -1495,6 +1541,7 @@ case "${1:-}" in
     set)    cmd_set "${2:-}" "${3:-}" "${4:-}" ;;
     setup)  cmd_setup "${2:-}" "${3:-}" ;;
     photo|logo) [ -z "${4:-}" ] || usage 2; cmd_image "$1" "${2:-}" "${3:-}" ;;
+    structure) [ -z "${4:-}" ] || usage 2; cmd_structure "${2:-}" "${3:-}" ;;
     import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;
