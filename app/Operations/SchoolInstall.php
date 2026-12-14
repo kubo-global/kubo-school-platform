@@ -20,11 +20,17 @@ use RuntimeException;
  *
  * The school file holds structure only (school, year, classes, subjects,
  * modules, settings, the first account's name), never a password: apply()
- * generates one and returns it once.
+ * generates one and returns it once. `school.photo` and `school.logo` may name
+ * image files (paths as the caller resolved them); the preview names them by
+ * file name and sha256, so the digest covers their bytes, and apply sets them
+ * through SchoolPhoto and SchoolLogo, each with its own receipt.
  */
 class SchoolInstall
 {
     public const OPERATION = 'school.install';
+
+    /** The images a school file may name, and the operation that sets each. */
+    private const IMAGES = ['photo' => SchoolPhoto::class, 'logo' => SchoolLogo::class];
 
     /** Check the school file and describe what would be created. Writes nothing. */
     public static function preview(array $spec): array
@@ -38,6 +44,8 @@ class SchoolInstall
             'school.country' => 'required|in:'.implode(',', array_keys(CountryPresets::countries())),
             'school.motto' => 'nullable|string|max:255',
             'school.address' => 'nullable|string|max:255',
+            'school.photo' => 'nullable|string',
+            'school.logo' => 'nullable|string',
             'year.name' => 'required|string|max:255',
             'year.start' => 'required|date',
             'year.end' => 'required|date|after:year.start',
@@ -85,10 +93,18 @@ class SchoolInstall
                 : array_map(fn ($i) => chr(65 + $i), range(0, $count - 1));
         }
 
+        // The school's images: checked now, named by file and bytes in the effect.
+        $images = [];
+        foreach (self::IMAGES as $key => $operation) {
+            if (! empty($spec['school'][$key])) {
+                $images[$key] = ['file' => basename($spec['school'][$key]), 'sha256' => $operation::fingerprint($spec['school'][$key])];
+            }
+        }
+
         $effect = [
             'operation' => self::OPERATION,
             'server' => Server::name(),
-            'school' => $spec['school'],
+            'school' => array_diff_key($spec['school'], self::IMAGES),
             'year' => $spec['year'],
             'terms' => $spec['terms'] ?? InstallerService::defaultTerms($spec['year']['start'], $spec['year']['end']),
             'classes' => $classes,
@@ -100,6 +116,10 @@ class SchoolInstall
             // keeps listing these until each is confirmed.
             'unknown' => $spec['unknown'] ?? [],
         ];
+        // Only when there are any, so a school file without images keeps its digest.
+        if ($images) {
+            $effect['images'] = $images;
+        }
         $effect['digest'] = hash('sha256', json_encode(array_diff_key($effect, ['digest' => 1]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
         return $effect;
@@ -137,6 +157,15 @@ class SchoolInstall
         $settings = new SchoolSettings(School::firstOrFail());
         foreach ($effect['settings'] as $key => $value) {
             $settings->apply($key, (string) $value, $settings->preview($key, (string) $value)['digest'], $actor, $approval);
+        }
+
+        // The digest above covered the images' bytes, so these are the files the preview showed.
+        foreach (self::IMAGES as $key => $operation) {
+            if (isset($effect['images'][$key])) {
+                $image = $operation::forSchool();
+                $file = $spec['school'][$key];
+                $image->apply($file, $image->preview($file)['digest'], $actor, $approval);
+            }
         }
 
         $receipt = OperationReceipt::create([

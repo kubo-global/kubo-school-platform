@@ -49,7 +49,7 @@
   <div x-show="tab === '#school'" x-cloak>
     <section class="mb-10">
       <h2 class="text-sm font-semibold tracking-wider text-gray-500 uppercase mb-1">School logo</h2>
-      <p class="text-sm text-gray-500 mb-4">Shown on the report headers (National Assessment Test and term reports). PNG, JPG or SVG, up to 2&nbsp;MB.</p>
+      <p class="text-sm text-gray-500 mb-4">Shown on the login page and the report headers (National Assessment Test and term reports). PNG, JPG or WebP, up to 2&nbsp;MB.</p>
 
       <div class="flex items-center gap-6">
         <div class="flex items-center justify-center w-28 h-28 border border-gray-200 rounded-lg bg-gray-50 shrink-0">
@@ -62,7 +62,7 @@
 
         <form method="POST" action="{{ route('settings.update-logo') }}" enctype="multipart/form-data" class="flex items-center gap-3">
           @csrf
-          <input type="file" name="logo" accept="image/png,image/jpeg,image/svg+xml" required
+          <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required
             class="text-base text-ink">
           <x-button variant="secondary">Upload</x-button>
         </form>

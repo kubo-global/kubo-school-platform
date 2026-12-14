@@ -11,6 +11,8 @@
 #   kubo settings <school>     the school's settings, their values and what is allowed
 #   kubo set <school> <key> <value>   preview a setting, ask, apply it with a receipt
 #   kubo setup <school> <file> set up a fresh install from a school file: preview, ask, apply
+#   kubo photo <school> [<file>|remove]   the school photo on the login page: preview, ask, apply
+#   kubo logo <school> [<file>|remove]    the school crest, on the login page and the reports
 #   kubo import <school> [<folder or file> [<grade> <class>]]
 #                              load class lists: preview all (counts, never names), ask, import
 #   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
@@ -560,17 +562,29 @@ cmd_set() {
 # generated there and shown once.
 
 cmd_setup() {
-    local file="${2:-}" preview digest out tmp=".kubo-school.json"
+    local file="${2:-}" preview digest out dir=".kubo-setup" key name images=""
     lookup "$1"
     [ -n "$file" ] && [ -f "$file" ] || fail 2 "usage: kubo setup <school> <school file> (e.g. schools.d/$SCHOOL.json)"
+    # The photo and the crest a school file names lie next to it, by file name.
+    for key in photo logo; do
+        name="$(school_image "$key" "$file")"
+        [ -n "$name" ] || continue
+        case "$name" in */*) fail 2 "the school file names its $key as \"$name\": put the image next to the school file and give its file name." ;; esac
+        [ -f "$(dirname "$file")/$name" ] || fail 2 "the school file names a $key, $name, but it is not next to the school file."
+        images="$images $name"
+    done
     head_ "Set up $SCHOOL  ($TARGET)"
     reach
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:install "' \
         || fail 1 "this server's KUBO has no kubo:install yet. Deploy first." "kubo deploy $SCHOOL"
     need_approval kubo:install
-    CLEANUP="rm -f \"\$HOME/$tmp\""
-    scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the school file."
-    preview="$(remote 'php artisan kubo:install "$HOME/$1"' "$tmp")" || { cleanup; fail 1 "$preview Nothing was changed."; }
+    CLEANUP="rm -rf \"\$HOME/$dir\""
+    remote 'rm -rf "$HOME/$1" && mkdir -m 700 "$HOME/$1"' "$dir" || die "could not prepare the server."
+    scp -q $SSH_OPTS "$file" "$TARGET:$dir/school.json" || { cleanup; die "could not copy the school file."; }
+    for name in $images; do
+        scp -q $SSH_OPTS "$(dirname "$file")/$name" "$TARGET:$dir/$name" || { cleanup; die "could not copy $name."; }
+    done
+    preview="$(remote 'php artisan kubo:install "$HOME/$1"' "$dir/school.json")" || { cleanup; fail 1 "$preview Nothing was changed."; }
     say "$preview"
     digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
     [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
@@ -578,16 +592,66 @@ cmd_setup() {
 
     go_ahead "$digest" "Set up $SCHOOL like this?"
     DIGEST="$digest"
-    out="$(remote 'php artisan kubo:install "$HOME/$1" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}; rc=$?; rm -f "$HOME/$1"; exit $rc' \
-        "$tmp" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not set up: $out"
+    out="$(remote 'php artisan kubo:install "$HOME/$1/school.json" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}; rc=$?; rm -rf "$HOME/$1"; exit $rc' \
+        "$dir" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not set up: $out"
     say "$out"
     result "$out" "$(done_fields)"
     [ -n "$JSON" ] || readiness
 }
 
+# The value of "photo" or "logo" in a school file, as written there.
+school_image() {
+    sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$2" | head -n 1
+}
+
+# --- the school's photo and crest -------------------------------------------------
+# Through KUBO's own `kubo:school-photo` and `kubo:school-logo` (the same code as
+# Settings): the image goes to the server, the preview names it by its sha256
+# with a digest, and only that digest is applied, with a receipt. `remove` takes
+# it away; without a file, what is set now.
+
+cmd_image() {
+    local kind="$1" file="${3:-}" artisan="kubo:school-$1" noun=photo arg tmp preview digest out
+    [ "$kind" = logo ] && noun=crest
+    lookup "$2"
+    [ -z "$file" ] || [ "$file" = remove ] || [ -f "$file" ] || fail 2 "no image at $file" "kubo $kind $SCHOOL <file>"
+    head_ "The $noun of $SCHOOL  ($TARGET)"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^$1 "' "$artisan" \
+        || fail 1 "this server's KUBO has no $artisan yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -z "$file" ]; then
+        out="$(remote 'php artisan "$1"' "$artisan")" || fail 1 "$out"
+        say "$out"; result "$out"; return 0
+    fi
+    need_approval "$artisan"
+    if [ "$file" = remove ]; then
+        arg="--remove"
+    else
+        tmp=".kubo-$kind"
+        CLEANUP="rm -f \"\$HOME/$tmp\""
+        scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy $(basename "$file")."
+        arg="$tmp"
+    fi
+    # A file is on the server in $HOME; --remove is passed as it is.
+    preview="$(remote 'f="$2"; [ "$f" = --remove ] || f="$HOME/$f"; php artisan "$1" "$f"' "$artisan" "$arg")" \
+        || { cleanup; fail 1 "$preview Nothing was changed."; }
+    say "$preview"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
+    case "$preview" in *"applying changes nothing"*) say ""; say "Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
+
+    go_ahead "$digest" "Apply this on $SCHOOL?"
+    DIGEST="$digest"
+    out="$(remote 'f="$2"; [ "$f" = --remove ] || f="$HOME/$f"; php artisan "$1" "$f" --apply --digest="$3" --by="$4" ${5:+--approval="$5"}; rc=$?; [ "$2" = --remove ] || rm -f "$f"; exit $rc' \
+        "$artisan" "$arg" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not applied: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
+}
+
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.9.4"
+KUBO_VERSION="0.10.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1375,7 +1439,9 @@ backups|<school>|false|no|the dumps on the server
 deploy|<school>|true|digest|preview what changes, back up, deploy exactly the previewed commit, check
 settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
-setup|<school> <file>|true|digest|a fresh install from a school file, with a receipt
+setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
+photo|<school> [<file>|remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
+logo|<school> [<file>|remove]|true|digest|the school crest, on the login page and the reports, with a receipt; without a file, what is set
 import|<school> [<folder or file> [<grade> <class>]]|true|digest|class lists; previews show counts and line numbers, never names
 teachers|<school> <file>|true|digest|class teachers from a list, accounts where needed
 readiness|<school>|false|no|what the school still lacks
@@ -1428,6 +1494,7 @@ case "${1:-}" in
     settings) cmd_settings "${2:-}" ;;
     set)    cmd_set "${2:-}" "${3:-}" "${4:-}" ;;
     setup)  cmd_setup "${2:-}" "${3:-}" ;;
+    photo|logo) [ -z "${4:-}" ] || usage 2; cmd_image "$1" "${2:-}" "${3:-}" ;;
     import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;
