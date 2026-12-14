@@ -1,12 +1,12 @@
 <x-student-login :heading="$offering->displayName()" subheading="Find your name and type it to log in"
     :back="$back" :back-label="$backLabel">
-    <div class="space-y-3" x-data="{ selected: null, typed: '' }">
+    <div class="border-gray-200 divide-y divide-gray-200 border-y sm:border-y-0 sm:divide-y-0 sm:space-y-3" x-data="{ selected: null, typed: '' }">
         @forelse ($students as $student)
             <div>
                 <button type="button"
                     x-on:click="selected = selected === {{ $student->id }} ? null : {{ $student->id }}; typed = ''"
-                    class="flex items-center w-full gap-4 px-4 py-3 text-lg font-semibold text-left border-2 text-ink min-h-16 shadow-[0_1px_2px_rgba(12,8,34,.05),0_14px_36px_rgba(12,8,34,.08)] hover:border-brand-blue transition-colors"
-                    :class="selected === {{ $student->id }} ? 'border-brand-blue bg-white' : 'border-gray-200 bg-white'"
+                    class="flex items-center w-full gap-4 px-1 py-3 sm:px-4 text-lg font-semibold text-left sm:border-2 text-ink min-h-16 sm:shadow-[0_1px_2px_rgba(12,8,34,.05),0_14px_36px_rgba(12,8,34,.08)] hover:border-brand-blue transition-colors"
+                    :class="selected === {{ $student->id }} ? 'border-brand-blue bg-gray-50 sm:bg-white' : 'border-gray-200 bg-white'"
                     :aria-expanded="selected === {{ $student->id }} ? 'true' : 'false'">
                     <x-kid-avatar :seed="$student->id" :label="mb_strtoupper(mb_substr($student->first_name, 0, 1))" class="w-10 h-10 text-base" />
                     {{ $student->first_name }} {{ $student->last_name }}

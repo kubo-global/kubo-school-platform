@@ -397,6 +397,8 @@ Route::middleware(['auth', 'permission:manage settings'])->group(function () {
     // School settings
     Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('settings/logo', [SettingsController::class, 'updateLogo'])->name('settings.update-logo');
+    Route::post('settings/photo', [SettingsController::class, 'updatePhoto'])->name('settings.update-photo');
+    Route::delete('settings/photo', [SettingsController::class, 'removePhoto'])->name('settings.remove-photo');
     Route::post('settings/period', [SettingsController::class, 'storePeriod'])->name('settings.store-period');
     Route::delete('settings/period/{period}', [SettingsController::class, 'destroyPeriod'])->name('settings.destroy-period');
     Route::post('settings/grade', [SettingsController::class, 'storeGrade'])->name('settings.store-grade');
