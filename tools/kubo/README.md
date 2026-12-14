@@ -15,6 +15,7 @@ kubo set <school> <key> <value>   preview with a digest, ask, apply that digest,
 kubo setup <school> <file> set up a fresh install from a school file (see examples/school.json)
 kubo photo <school> [<file>|remove]   the school photo on the login page
 kubo logo <school> [<file>|remove]    the school crest, on the login page and the reports
+kubo structure <school> [<file>]  the shape of the running school as one file; with a file, preview, ask, apply
 kubo import <school> <folder>     every "Grade 1A (...).csv" in the folder into its class
 kubo import <school> <file> "Grade 1" A   one list into one class
 kubo teachers <school> <file>     class teachers from a list (see examples/teachers.csv)
@@ -44,7 +45,7 @@ The school list, school files and class or teacher lists stay on your own machin
 
 - Ziti must be on (Ziti Desktop Edge on a Mac or Windows, `ziti-edge-tunnel` on Linux), with an identity that has the school's service. kubo retries ssh a few times, because a fresh circuit often refuses the first connection. It never configures Ziti, the servers' ssh or their packages.
 - Access is your own ssh key. kubo holds no secrets. The backup reads the database password on the server from the app's `.env` and passes it in `MYSQL_PWD`, never on a command line.
-- Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:school-photo`, `kubo:school-logo`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
+- Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:structure`, `kubo:school-photo`, `kubo:school-logo`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
 - A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
 - A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. The deploy leaves a receipt on the server.
 
@@ -69,6 +70,16 @@ A school file can name both, by file name, next to it:
 ```
 
 `kubo setup` copies them to the server with the school file. The preview names each by file name and sha256, so the one digest covers the images too, and each gets its own receipt.
+
+## The shape of a running school
+
+`kubo structure <school> > albreda.json` writes the school's shape as one file: its grades, subjects, the classes of this school year with their subjects, teachers, principal teacher and subject teachers, the terms with their dates and locks, the periods of the day and the modules. Change the file and run `kubo structure <school> albreda.json`. The preview lists every change in words, and only that preview is applied, with one receipt. An agent works the same way: export, change, preview, and wait for a yes.
+
+- A part the file leaves out stays as it is, so a file with only `"modules"` changes only the modules. A part it has is the whole of it: a class missing from `"classes"` is removed.
+- Removing is refused wherever it would take something with it: a class with pupils, marks, lesson plans or attendance, a subject with marks, plans or topics, a grade with classes in any year. A period's timetable lessons go with it, and the preview says how many.
+- A class is renamed with `"was"`: `{"grade": "Grade 1", "name": "Blue", "was": "A"}` keeps its pupils.
+- Teachers are named "First Last". When two staff share a name, the export writes "First Last #12", and the file must too. A teacher needs an account first (`kubo teachers`).
+- Terms change their dates and locks here. Which terms there are is the rollover's work.
 
 ## What a school still lacks
 
