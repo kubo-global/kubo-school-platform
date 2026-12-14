@@ -3,9 +3,8 @@
     <div class="space-y-3">
         @foreach ($offerings as $offering)
             <a href="{{ route('student-login.select-student', $offering) }}"
-               class="flex items-center w-full gap-3 px-4 py-3.5 text-base font-bold transition border shadow-sm text-indigo-900 rounded-xl hover:scale-[1.02] hover:shadow-md animate-[fadeSlideUp_0.4s_ease-out_both] bg-white border-white/60"
-               style="animation-delay: {{ $loop->index * 50 }}ms">
-                <x-kid-avatar :label="$offering->name ?: '•'" :bg="$offering->grade->colorTriplet()[2]" class="w-9 h-9 text-sm" />
+               class="flex items-center w-full gap-4 px-4 py-3 text-lg font-semibold text-left text-ink bg-white border-2 border-gray-200 shadow-[0_1px_2px_rgba(12,8,34,.05),0_14px_36px_rgba(12,8,34,.08)] min-h-16 hover:border-brand-blue transition-colors">
+                <x-kid-avatar :label="$offering->name ?: '•'" :bg="$offering->grade->colorTriplet()[2]" class="w-10 h-10 text-base" />
                 {{ $offering->displayName() }}
             </a>
         @endforeach

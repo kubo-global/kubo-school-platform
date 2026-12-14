@@ -144,7 +144,9 @@ Worth knowing:
 
 ## Accessibility
 
-The UI targets **WCAG 2.1 AA**:
+The UI targets **WCAG 2.2 AA**. The design system in
+[`docs/design-system.md`](docs/design-system.md) sets the colours, text sizes, components
+and rules, and `php artisan kubo:design-check` holds the views to it (CI runs it).
 
 - Text meets the AA contrast minimum (4.5:1) — muted text uses `text-gray-500` or darker,
   and the per-grade class colour palette keeps every background/text pair ≥ 4.5:1.
