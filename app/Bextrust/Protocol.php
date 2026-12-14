@@ -15,7 +15,7 @@ class Protocol
     public const VERSION = 'bextrust/0';
 
     /** The members of an effect, digest included; no other member may be sent. */
-    public const EFFECT_MEMBERS = ['protocol', 'system', 'kind', 'input', 'version', 'at', 'seed', 'says', 'changes', 'measures', 'result', 'digest'];
+    public const EFFECT_MEMBERS = ['protocol', 'system', 'kind', 'input', 'version', 'at', 'seed', 'says', 'changes', 'measures', 'result', 'withheld', 'digest'];
 
     private const FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_THROW_ON_ERROR;
 

@@ -131,7 +131,8 @@ php artisan bextrust state                       # a fingerprint of what the ope
 
 A class list for `kubo.class_import` goes in `storage/app/class-lists/` first; the input names
 the file, the grade and the class. Like `kubo:import`, the effect and the receipt carry counts,
-line numbers and genders, never a pupil's name. The receipt keeps who approved and which agent asked.
+line numbers and genders, never a pupil's name: names and birth dates are declared as held back
+(`withholds`), and the list's digest binds them, so a changed list is refused at apply. The receipt keeps who approved and which agent asked.
 
 To check it, on a test database only (the check applies its examples):
 

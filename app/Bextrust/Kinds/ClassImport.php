@@ -11,8 +11,9 @@ use App\Support\Server;
  * kubo.class_import: load a class list from the server's class-lists folder into a class.
  *
  * The same rules as the import screen and kubo:import (App\Operations\ClassImport). The list
- * stays on the server: the effect names the file and its SHA-256, and carries counts, line
- * numbers and genders, never a pupil's name, so the approval and its record hold no pupil data.
+ * stays on the server: the effect holds the names and birth dates back in the open (withholds,
+ * withheld), binds them by the list's SHA-256, and carries counts, line numbers and genders, so
+ * the approval and its record hold no pupil names.
  */
 class ClassImport
 {
@@ -45,6 +46,7 @@ class ClassImport
             ],
             'example' => ['grade' => 'Grade 1', 'class' => 'A', 'file' => 'example.csv'],
             'measures' => ['records'],
+            'withholds' => ['first_name', 'last_name', 'birth_date'],
         ];
     }
 
@@ -76,7 +78,12 @@ class ClassImport
             'says' => $this->says(count($ok), $ok, $skip, $name),
             'changes' => $changes,
             'measures' => ['records' => count($ok)],
-            'result' => ['added' => count($ok), 'skipped' => $skip, 'list' => 'sha-256:'.hash('sha256', $csv)],
+            'result' => ['added' => count($ok), 'skipped' => $skip],
+            'withheld' => [
+                'fields' => ['first_name', 'last_name', 'birth_date'],
+                'source' => 'sha-256:'.hash('sha256', $csv),
+                'where' => "the class list {$input['file']} on {$server}",
+            ],
         ], fn () => Operation::add($offering, $ok)];
     }
 
