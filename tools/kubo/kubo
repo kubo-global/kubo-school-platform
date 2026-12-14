@@ -3,6 +3,7 @@
 # kubo: look after the KUBO school servers from your own computer, over Ziti.
 #
 #   kubo list                  the schools in the list
+#   kubo ping [--all]          every school at once: does its server answer
 #   kubo status <school>       reachable? version against main, settings, counts
 #   kubo backup <school>       database dump, copied to ~/kubo-backups/<school>/
 #   kubo backups <school>      list the dumps on the server (the network's and kubo's); reads only
@@ -586,7 +587,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.9.2"
+KUBO_VERSION="0.9.3"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -739,9 +740,9 @@ banner_frames() {
 
 truecolor() { case "${COLORTERM:-}" in truecolor|24bit) return 0 ;; esac; return 1; }
 if truecolor; then
-    C_DIM=$'\033[38;2;78;78;84m'; C_GREY=$'\033[38;2;128;124;136m'; C_BLUE=$'\033[38;2;74;118;185m'; C_YEL=$'\033[38;2;255;205;49m'
+    C_DIM=$'\033[38;2;78;78;84m'; C_GREY=$'\033[38;2;128;124;136m'; C_BLUE=$'\033[38;2;74;118;185m'; C_YEL=$'\033[38;2;255;205;49m'; C_GREEN=$'\033[38;2;92;170;98m'
 else
-    C_DIM=$'\033[38;5;239m'; C_GREY=$'\033[38;5;244m'; C_BLUE=$'\033[38;5;67m'; C_YEL=$'\033[38;5;221m'
+    C_DIM=$'\033[38;5;239m'; C_GREY=$'\033[38;5;244m'; C_BLUE=$'\033[38;5;67m'; C_YEL=$'\033[38;5;221m'; C_GREEN=$'\033[38;5;71m'
 fi
 C_OFF=$'\033[0m'
 
@@ -974,7 +975,7 @@ flush() {   # the answers kept so far, into the terminal, once
 # ssh leaves the menu's screen while it runs, and comes back to it without an answer.
 run() {
     local school="$1" act="$2" title
-    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "$school" "$C_GREY" "${act//_/ }" "$C_OFF")"
+    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "${school:-every school}" "$C_GREY" "${act//_/ }" "$C_OFF")"
     if [ "$act" = ssh ]; then
         # what came before goes into the terminal first, so its history keeps the order
         printf '\033[?1049l\033[?25h'; SCREEN=0
@@ -997,8 +998,17 @@ run() {
     fi
     printf '%s\n\033[?25h' "$title"
     # In a subshell: a command that stops (die) brings you back to the menu.
-    ( "cmd_$act" "$school" ) 2>&1 | tee -a "$ANSWER"
+    ( "cmd_$act" ${school:+"$school"} ) 2>&1 | tee -a "$ANSWER"
     printf '\033[r\033[?25l'
+}
+
+# A school from the list, or every school at once: their ping, then the question again.
+choose_school() {
+    while :; do
+        pick "Which school?" "${names[@]}" "every school: up or not"
+        [ "$PICK" -eq "${#names[@]}" ] || { school="${names[$PICK]}"; return 0; }
+        run "" ping
+    done
 }
 
 cmd_menu() {
@@ -1013,8 +1023,7 @@ cmd_menu() {
     printf '\033[?1049h\033[?25l\033[H\033[J'; SCREEN=1
     open_frames; TICK=0
     if intro_due "${#names[@]}"; then intro; fi
-    pick "Which school?" "${names[@]}"
-    school="${names[$PICK]}"
+    choose_school
     pick "What for $school?" "${MENU_LABELS[@]}"
     act="${MENU_ACTIONS[$PICK]}"
     while :; do
@@ -1025,8 +1034,7 @@ cmd_menu() {
         case "$PICK" in
             $((n - 1))) return 0 ;;
             $((n - 2)))
-                pick "Which school?" "${names[@]}"
-                school="${names[$PICK]}"
+                choose_school
                 pick "What for $school?" "${MENU_LABELS[@]}" ;;
         esac
         act="${MENU_ACTIONS[$PICK]}"
@@ -1274,12 +1282,94 @@ cmd_list() {
     schools | awk '{ printf "%-12s %-40s %s\n", $1, $2, $3 }'
 }
 
+# --- ping ------------------------------------------------------------------------
+# Every school at once: does its server answer, no more than that. ssh offers no
+# key and no password (PreferredAuthentications=none), so nothing is asked and no
+# security key waits for a touch: a server that answers says "Permission denied",
+# and that is the answer. Its own connection, never the shared login, so an old
+# login cannot make an offline server look up.
+
+ping_one() {
+    local i=1 out rc
+    while [ "$i" -le 2 ]; do
+        out="$(ssh -o BatchMode=yes -o PreferredAuthentications=none -o ControlPath=none -o ConnectTimeout=10 "$1" true 2>&1 </dev/null)"; rc=$?
+        [ "$rc" -eq 0 ] && { echo up; return; }
+        case "$out" in
+            *"Permission denied"*) echo up; return ;;
+            *"IDENTIFICATION HAS CHANGED"*) echo changed; return ;;
+            *"Host key verification failed"*) echo newkey; return ;;
+            *"Could not resolve"*|*"nodename nor servname"*|*"Name or service not known"*) echo noname; return ;;
+        esac
+        # a Ziti circuit that is not up yet answers the second time
+        i=$((i + 1)); [ "$i" -le 2 ] && sleep 3
+    done
+    echo down
+}
+
+ping_words() {
+    case "$1" in
+        up) echo "up" ;;
+        newkey) echo "up, its host key is not known on this computer yet" ;;
+        changed) echo "answers with another host key than the one known here" ;;
+        noname) echo "not found over Ziti" ;;
+        *) echo "does not answer" ;;
+    esac
+}
+
+# At most this many schools are asked at the same time.
+PING_AT_ONCE=16
+
+# The schools that need a hand, then how many are up; --all names every school.
+cmd_ping() {
+    local all="${1:-}" dir name target rest state says ok n=0 up=0 noname=0 lines="" sep="" busy=0 g="" y="" o=""
+    case "$all" in ""|--all) ;; *) fail 2 "usage: kubo ping [--all]" ;; esac
+    need_schools
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/kubo-ping.XXXXXX")" || die "cannot make a folder for the answers"
+    [ -z "$JSON" ] && [ -t 2 ] && [ "$SCREEN" -eq 0 ] && printf '%sAsking every school...%s' "$C_GREY" "$C_OFF" >&2
+    # in parallel, each into its own file
+    while read -r name target rest; do
+        ( ping_one "$target" >"$dir/$name" ) &
+        busy=$((busy + 1))
+        [ "$busy" -lt "$PING_AT_ONCE" ] || { wait; busy=0; }
+    done < <(schools)
+    wait
+    [ -z "$JSON" ] && [ -t 2 ] && [ "$SCREEN" -eq 0 ] && printf '\r\033[K' >&2
+    [ -z "$JSON" ] || printf '{"command":"ping","schools":['
+    # colour only where a person looks at it
+    if [ -t 1 ] || [ "$SCREEN" -eq 1 ]; then g="$C_GREEN"; y="$C_YEL"; o="$C_OFF"; fi
+    while read -r name target rest; do
+        state="$(cat "$dir/$name" 2>/dev/null)"; [ -n "$state" ] || state=down
+        says="$(ping_words "$state")"
+        n=$((n + 1))
+        case "$state" in up|newkey) up=$((up + 1)); ok=true ;; *) ok=false ;; esac
+        [ "$state" != noname ] || noname=$((noname + 1))
+        if [ -n "$JSON" ]; then
+            printf '%s{"school":%s,"up":%s,"state":"%s","says":%s}' "$sep" "$(jstr "$name")" "$ok" "$state" "$(jstr "$says")"
+            sep=,
+        elif [ -n "$all" ] || [ "$state" != up ]; then
+            if [ "$ok" = true ]; then lines="$lines  $g●$o "; else lines="$lines  $y✕$o "; fi
+            lines="$lines$(printf '%-12s %s' "$name" "$says")"$'\n'
+        fi
+    done < <(schools)
+    rm -rf "$dir"
+    if [ -n "$JSON" ]; then
+        printf '],"up":%d,"of":%d,"exit":%d}\n' "$up" "$n" "$([ "$up" -eq "$n" ] && echo 0 || echo 4)"
+    else
+        printf '%s' "$lines"
+        [ -z "$lines" ] || printf '\n'
+        if [ "$up" -eq "$n" ]; then printf 'All %d up.\n' "$n"; else printf '%d of %d up.\n' "$up" "$n"; fi
+        [ "$noname" -lt "$n" ] || printf 'Not one school is found: is %s on?\n' "$(ziti_name)" >&2
+    fi
+    [ "$up" -eq "$n" ] || exit 4
+}
+
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 
 # Every command: its arguments, whether it changes something, and how it asks:
 # digest (preview, then --apply <digest>), yes (--yes, or a person at a
 # terminal), no (it only adds or reads), person (a terminal only).
 CATALOG='list||false|no|the schools in the list
+ping|[--all]|false|no|every school at once: does its server answer; names the ones that do not, --all names all (exit 4 if one does not)
 status|<school>|false|no|reachable? version against main, settings, counts
 backup|<school>|true|no|database dump, copied to ~/kubo-backups/<school>/ (adds a copy, changes nothing)
 backups|<school>|false|no|the dumps on the server
@@ -1347,6 +1437,7 @@ case "${1:-}" in
     support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
     ssh)    cmd_ssh "${2:-}" ;;
     list)   cmd_list ;;
+    ping)   cmd_ping "${2:-}" ;;
     commands) cmd_commands ;;
     "") if [ -z "$JSON" ] && [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
     banner) [ -z "$JSON" ] || fail 2 "the banner is for a person at a terminal."; cmd_banner ;;
