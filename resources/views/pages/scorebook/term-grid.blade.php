@@ -298,7 +298,7 @@
         {{-- Floating action pill: fixed to the bottom-right of the viewport, always
              in reach; the spacer keeps it clear of the table's last rows. --}}
         <div class="h-20"></div>
-        <div class="fixed inset-x-0 bottom-0 z-40 flex items-center justify-end gap-4 px-6 py-3 bg-white/95 backdrop-blur border-t border-gray-200">
+        <div class="fixed inset-x-0 bottom-0 z-40 flex items-center justify-end gap-4 px-6 py-3 bg-white border-t border-gray-200">
           <span class="text-sm text-gray-500" aria-live="polite">
             <span x-show="saving">Saving&hellip;</span>
             <span x-show="! saving && savedAt" x-cloak>Saved &check; <span x-text="savedAt"></span></span>

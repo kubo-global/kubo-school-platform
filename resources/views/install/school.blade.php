@@ -41,7 +41,7 @@
     </div>
 
     <div class="flex justify-end pt-2">
-      <button type="submit" class="px-5 py-2.5 text-sm font-semibold text-white rounded-lg bg-indigo-600 hover:bg-indigo-700">
+      <button type="submit" class="inline-flex items-center justify-center px-5 text-base font-bold rounded-[10px] min-h-12 text-ink bg-brand-yellow hover:brightness-105">
         Continue &rarr;
       </button>
     </div>
