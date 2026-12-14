@@ -78,7 +78,7 @@ class SchoolReadinessCommandTest extends TestCase
 
         $this->assertStringContainsString('  ok    School year 2026-2027 runs today', $out);
         $this->assertStringContainsString('  todo  1 of 2 classes have no pupils: Grade 1 B.', $out);
-        $this->assertStringContainsString('Of 1 pupils, 1 have no sex and 1 no birth date recorded.', $out);
+        $this->assertStringContainsString('Of 1 pupil, 1 has no sex and 1 has no birth date recorded.', $out);
         $this->assertStringContainsString('still to do.', $out);
         $this->assertStringNotContainsString('Awa', $out);
         $this->assertStringNotContainsString('Testone', $out);
