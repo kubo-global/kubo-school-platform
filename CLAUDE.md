@@ -98,8 +98,8 @@ Vite entry points: `resources/css/app.css` and `resources/js/app.js`. Vue 3 is a
 - Livewire file uploads max 12MB
 - Queue driver is synchronous (no background jobs)
 
-### Accessibility
-The UI targets WCAG 2.1 AA (see the README's Accessibility section for the rules — contrast, labels, semantic elements). Two things that look like deletable cruft but are intentional:
+### Accessibility and design system
+The UI targets WCAG 2.2 AA. Read `docs/design-system.md` before building UI. The principles are fixed; the look follows the KUBO brand guide (brand blue for structure, yellow only for the one main action, Work Sans, square white cards on a neutral canvas). Use `<x-button>`, `<x-input>`, `<x-label>` and `<x-entry>`, the `ink`/`ink-muted`/`control` tokens, 16px body text, 48px targets, no blur and nothing see-through. Run `php artisan kubo:design-check` after a view change; its ratchets in `config/design.php` may only go down. Two things that look like deletable cruft but are intentional:
 - `resources/views/vendor/pagination/*` and `resources/views/vendor/livewire/tailwind.blade.php` are **patched copies** of the framework default paginators — the disabled prev/next `<span>`s carry `role="link"` so their `aria-disabled`/`aria-label` are valid (a bare span is `generic`, which axe flags as `aria-prohibited-attr`). Don't delete them; re-sync on major Laravel/Livewire upgrades.
 - The per-grade colour palette (`Grade::COLORS`) keeps every `[bg, text]` pair at ≥4.5:1 — keep new/edited hues above that.
 

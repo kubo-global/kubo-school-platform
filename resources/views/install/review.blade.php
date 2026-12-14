@@ -48,7 +48,7 @@
     @csrf
     <div class="flex items-center justify-between">
       <a href="{{ route('install.admin') }}" class="text-sm font-medium text-gray-500 hover:text-gray-800">&larr; Back</a>
-      <button type="submit" class="px-5 py-2.5 text-sm font-semibold text-white rounded-lg bg-emerald-600 hover:bg-emerald-700">
+      <button type="submit" class="inline-flex items-center justify-center px-5 text-base font-bold rounded-[10px] min-h-12 text-ink bg-brand-yellow hover:brightness-105">
         Create my school &amp; sign in
       </button>
     </div>
