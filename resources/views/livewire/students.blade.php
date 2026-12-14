@@ -13,6 +13,12 @@
           class="block w-full py-2 pl-10 pr-32 border border-gray-300 rounded-md sm:text-sm sm:leading-5"
           placeholder="Search student">
       </div>
+      @if ($missingCount || $missingOn)
+      <button type="button" wire:click="$toggle('missing')" aria-pressed="{{ $missingOn ? 'true' : 'false' }}"
+        class="inline-flex items-center px-3 py-2 text-sm font-medium text-indigo-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 whitespace-nowrap">
+        {{ $missingOn ? 'Show all pupils' : "Details missing ($missingCount)" }}
+      </button>
+      @endif
       @hasanyrole('headmaster|admin')
       <a href="{{ route('students.create') }}"
          class="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 whitespace-nowrap">
@@ -31,6 +37,11 @@
       @endhasanyrole
     </div>
   </div>
+  @if ($missingOn)
+  <p class="mx-4 mb-3 text-sm text-gray-700 sm:mx-0">
+    {{ $missingCount === 1 ? '1 pupil has' : "$missingCount pupils have" }} no sex or no birth date recorded. Open a pupil and choose Edit details to fill them in.
+  </p>
+  @endif
   <div class="mx-4 overflow-hidden border-t border-b border-gray-200 shadow sm:mx-0 sm:rounded-lg">
     <table class="min-w-full divide-y divide-gray-200">
       <thead>
@@ -77,6 +88,8 @@
               <path
                 d="M16 2v2h3.586l-3.972 3.972c-1.54-1.231-3.489-1.972-5.614-1.972-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-2.125-.741-4.074-1.972-5.614l3.972-3.972v3.586h2v-7h-7zm-6 20c-3.86 0-7-3.14-7-7s3.14-7 7-7 7 3.14 7 7-3.14 7-7 7z" />
             </svg>
+            @elseif (($student->profile?->gender ?? '') === '')
+            <span class="block text-xs text-center text-gray-500 whitespace-nowrap">not recorded</span>
             @endif
           </td>
           <td class="px-4 py-4 whitespace-nowrap">
@@ -85,7 +98,11 @@
             </span>
           </td>
           <td class="hidden px-4 py-4 text-sm leading-5 text-gray-700 whitespace-nowrap sm:table-cell">
+            @if ($student->profile?->birth_date)
             {{ $student->getAge() }}
+            @else
+            <span class="text-xs text-gray-500">not recorded</span>
+            @endif
           </td>
         </tr>
         @endforeach
