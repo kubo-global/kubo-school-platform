@@ -8,6 +8,7 @@ use Livewire\Component;
 use App\Models\Student;
 use App\Models\Profile;
 use App\Models\Schoolyear;
+use App\Models\User;
 
 class LivewireUser extends Component
 {
@@ -99,7 +100,7 @@ class LivewireUser extends Component
 
     public function render()
     {
-        return view('livewire.user.form');
+        return view('livewire.user.form', ['canEdit' => $this->canEdit()]);
     }
 
     /**
@@ -111,10 +112,35 @@ class LivewireUser extends Component
      */
     private function authorizeManage(): void
     {
-        abort_unless(
-            auth()->check() && auth()->user()->hasAnyRole(['headmaster', 'admin', 'teacher']),
-            403
-        );
+        abort_unless($this->canEdit(), 403);
+    }
+
+    /**
+     * A pupil's details (name, sex, birth date and the rest of the profile) are
+     * the office's records: only the headmaster and admin change them, and add
+     * a pupil. A teacher reads them. Other accounts keep the staff role set.
+     */
+    private function canEdit(): bool
+    {
+        if (! auth()->check()) {
+            return false;
+        }
+        $roles = $this->editsPupil() ? ['headmaster', 'admin'] : ['headmaster', 'admin', 'teacher'];
+
+        return auth()->user()->hasAnyRole($roles);
+    }
+
+    /** A new pupil, or an account that is enrolled in a class or has the student role. */
+    private function editsPupil(): bool
+    {
+        if ($this->method === 'newStudent') {
+            return true;
+        }
+        $id = $this->user?->id;
+
+        // Through User: the role pivot stores the User class, so a Student-typed
+        // model would not find its own role.
+        return $id && (Enrollment::where('user_id', $id)->exists() || (bool) User::query()->find($id)?->hasRole('student'));
     }
 
     public function updateProfile()

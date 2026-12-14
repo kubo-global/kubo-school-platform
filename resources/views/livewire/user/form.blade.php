@@ -67,7 +67,7 @@
                   </div>
                 </div>
                 <div x-show="tab === '#profile'">
-                  @if ($section==="profile" && $allowEditing===false)
+                  @if ($section==="profile" && $allowEditing===false && $canEdit)
                     <x-button href='#' wire:click="makeProfileEditable"
                       class="inline-flex justify-center">
                       Edit details
