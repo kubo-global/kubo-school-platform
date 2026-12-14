@@ -72,10 +72,15 @@ class SchoolReadiness
 
                 $pupils = Enrollment::whereIn('offering_id', $ids)->distinct()->pluck('user_id');
                 if ($pupils->isNotEmpty()) {
-                    $noSex = $pupils->count() - DB::table('profiles')->whereIn('user_id', $pupils)->whereNotNull('gender')->distinct()->count('user_id');
+                    // An empty sex counts as none: the pupil page saves '' when it is left open.
+                    $noSex = $pupils->count() - DB::table('profiles')->whereIn('user_id', $pupils)->whereNotNull('gender')->where('gender', '!=', '')->distinct()->count('user_id');
                     $noBirth = $pupils->count() - DB::table('profiles')->whereIn('user_id', $pupils)->whereNotNull('birth_date')->distinct()->count('user_id');
-                    $items[] = ($noSex || $noBirth)
-                        ? self::item('pupil-details', false, "Of {$pupils->count()} pupils, {$noSex} have no sex and {$noBirth} no birth date recorded.", 'Fill them in on the pupil pages; the boy and girl figures and ages need them.')
+                    $lacks = array_filter([
+                        $noSex ? ($noSex === 1 ? '1 has no sex' : "{$noSex} have no sex") : null,
+                        $noBirth ? ($noBirth === 1 ? '1 has no birth date' : "{$noBirth} have no birth date") : null,
+                    ]);
+                    $items[] = $lacks
+                        ? self::item('pupil-details', false, ($pupils->count() === 1 ? 'Of 1 pupil, ' : "Of {$pupils->count()} pupils, ").implode(' and ', $lacks).' recorded.', 'On the Pupils page, Details missing lists them; open each and choose Edit details. The boy and girl figures and ages need them.')
                         : self::item('pupil-details', true, "All {$pupils->count()} pupils have sex and birth date.");
                 }
             }
