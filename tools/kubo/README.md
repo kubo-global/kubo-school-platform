@@ -13,6 +13,8 @@ kubo deploy <school>       preview (commits, new migrations, local changes), ask
 kubo settings <school>     the settings, their values and what is allowed
 kubo set <school> <key> <value>   preview with a digest, ask, apply that digest, with a receipt
 kubo setup <school> <file> set up a fresh install from a school file (see examples/school.json)
+kubo photo <school> [<file>|remove]   the school photo on the login page
+kubo logo <school> [<file>|remove]    the school crest, on the login page and the reports
 kubo import <school> <folder>     every "Grade 1A (...).csv" in the folder into its class
 kubo import <school> <file> "Grade 1" A   one list into one class
 kubo teachers <school> <file>     class teachers from a list (see examples/teachers.csv)
@@ -42,7 +44,7 @@ The school list, school files and class or teacher lists stay on your own machin
 
 - Ziti must be on (Ziti Desktop Edge on a Mac or Windows, `ziti-edge-tunnel` on Linux), with an identity that has the school's service. kubo retries ssh a few times, because a fresh circuit often refuses the first connection. It never configures Ziti, the servers' ssh or their packages.
 - Access is your own ssh key. kubo holds no secrets. The backup reads the database password on the server from the app's `.env` and passes it in `MYSQL_PWD`, never on a command line.
-- Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
+- Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:school-photo`, `kubo:school-logo`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
 - A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
 - A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. The deploy leaves a receipt on the server.
 
@@ -55,6 +57,18 @@ The school list, school files and class or teacher lists stay on your own machin
 `kubo import` copies the class lists to the server for the run only, in a private folder that is removed afterwards. It never prints a name; previews and receipts are counts and line numbers. Delete the lists from your machine once they are imported.
 
 `kubo teachers` makes an account for each class teacher who has none yet, without a password. Each teacher chooses a six-digit PIN at school with the headmaster, under Users, Set up sign-in.
+
+## The school's photo and crest
+
+The login page shows the school's own photo and crest, and the crest prints on the reports. `kubo photo <school> <file>` and `kubo logo <school> <file>` copy the image to the server, preview it with a digest, and set it with a receipt, the same as Settings, School on the school's own pages. `remove` takes it away, and without a file kubo says what is set now. The photo is cut down to 1600 pixels wide so phones on the school wifi load it quickly. The crest is stored as a PNG of at most 600 pixels, which every report reads. JPG, PNG or WebP. A crest as SVG is refused, because an SVG on the school's own address can carry script.
+
+A school file can name both, by file name, next to it:
+
+```json
+"school": { "name": "...", "country": "GM", "photo": "swallow.jpg", "logo": "crest.png" }
+```
+
+`kubo setup` copies them to the server with the school file. The preview names each by file name and sha256, so the one digest covers the images too, and each gets its own receipt.
 
 ## What a school still lacks
 
