@@ -60,7 +60,7 @@ platform look like one product to a school.
 
 | Token | Value | Role |
 |---|---|---|
-| `brand-blue` | #4a76b9 | the brand: the entry band, structure, navigation, selection |
+| `brand-blue` | #4a76b9 | the brand: the logo, structure, navigation, selection |
 | `brand-blue-dark` | #3a5d95 | blue text on white (links, secondary buttons) |
 | `brand-yellow` | #ffcd31 | the action: the one main button of a screen, nothing else |
 | `ink` | #0c0822 | text and headings |
@@ -73,8 +73,9 @@ platform look like one product to a school.
 Never a second yellow element next to the main button: an alternative is a secondary
 button. No new accent colours.
 
-**Type.** Work Sans for everything, Sue Ellen Francisco for an occasional handwritten
-note (the arrow to the other login). Both are bundled in `public/fonts`, the same files as
+**Type.** Work Sans for everything, Sue Ellen Francisco is bundled
+for the brand's handwritten notes, but no screen uses it yet: a scribbled arrow next to a
+form reads as a joke, not as a way in. Both are bundled in `public/fonts`, the same files as
 kubo.global, under the SIL Open Font License. Sizes in use are `text-sm` (14px, secondary
 only), `text-base` (16px, body), `text-lg` and up for headings.
 
@@ -82,7 +83,7 @@ only), `text-base` (16px, body), `text-lg` and up for headings.
 10px corners, fields 8px.
 
 **Focus.** A 3px brand-blue outline 2px away from the element, set once in `app.css` for
-everything a keyboard reaches; white on the blue band. Do not remove it with
+everything a keyboard reaches. Do not remove it with
 `focus:outline-none` on new work.
 
 ### Where the platform departs from the brand, and why
@@ -108,7 +109,7 @@ everything a keyboard reaches; white on the blue band. Do not remove it with
 | `<x-button>` | The one button. `variant="primary"` (default) is the yellow main action of a screen, `secondary` a white alternative with a blue edge, `danger` removes something. 48px, 16px bold, sentence case. |
 | `<x-input>` | A text field. White, an `ink-muted` edge, 48px, 16px (which also stops phones from zooming). `:invalid="true"` gives a thick red edge; pair it with a message. |
 | `<x-label>` | A field label, 16px semibold ink, above the field. |
-| `<x-entry>` | The pages before you are in (staff login, student login, set a password, install). A brand-blue band with the logo, the heading and a door to the other login, and the work on a square white card on the canvas. |
+| `<x-entry>` | The school's front door: every page before you are in (log in, student login, set a password, install). On a laptop the school's photo fills the left half and the door is on the right; on a phone the photo is a picture at the top. The crest and the name sit side by side above the work (not a cover photo with a crest over its edge, which reads as a social profile), KUBO small at the foot. The login asks "Who's logging in?" with two equal answers, Staff and Pupil. Staff type their name: names show only after two letters (the start of any name), at most six, so the door never lays out the whole staff list; they choose themselves, then type a password or PIN. Pupils go to their grade, class and name. Every step has Back at the top. The yellow Log in is the only main button. The photo and the crest come from Settings (or `kubo:school-photo`) and are served by the school server. |
 
 A screen has at most one primary button. Errors appear under the field they belong to,
 in `red-700` with `role="alert"`, and the field gets `aria-invalid`.

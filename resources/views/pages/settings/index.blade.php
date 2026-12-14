@@ -63,9 +63,41 @@
         <form method="POST" action="{{ route('settings.update-logo') }}" enctype="multipart/form-data" class="flex items-center gap-3">
           @csrf
           <input type="file" name="logo" accept="image/png,image/jpeg,image/svg+xml" required
-            class="text-sm text-gray-700 file:mr-3 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-gray-800 file:text-white hover:file:bg-gray-900">
-          <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-gray-800 rounded-md hover:bg-gray-900">Upload</button>
+            class="text-base text-ink">
+          <x-button variant="secondary">Upload</x-button>
         </form>
+      </div>
+    </section>
+
+    {{-- The photo on the login page: the first thing staff and pupils see each day. --}}
+    <section class="mb-10">
+      <h2 class="mb-1 text-lg font-bold text-ink">School photo</h2>
+      <p class="mb-4 text-base text-ink-muted">Shown on the login page, so the first screen of the day is your school. The building, the gate, pupils at assembly. JPG, PNG or WebP, up to 8&nbsp;MB.</p>
+
+      <div class="flex flex-wrap items-start gap-6">
+        <div class="flex items-center justify-center w-64 overflow-hidden border border-gray-200 aspect-video bg-gray-50 shrink-0">
+          @if ($photoUrl = \App\Operations\SchoolPhoto::url($school))
+            <img src="{{ $photoUrl }}" alt="The school photo on the login page" class="object-cover w-full h-full">
+          @else
+            <span class="text-base text-ink-muted">No photo yet</span>
+          @endif
+        </div>
+
+        <div class="space-y-3">
+          <form method="POST" action="{{ route('settings.update-photo') }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
+            @csrf
+            <x-label for="schoolPhoto" class="sr-only">School photo</x-label>
+            <input id="schoolPhoto" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required class="text-base text-ink">
+            <x-button variant="secondary">{{ $school?->photo_path ? 'Replace photo' : 'Upload photo' }}</x-button>
+          </form>
+          @error('photo')<p role="alert" class="text-base font-semibold text-red-700">{{ $message }}</p>@enderror
+          @if ($school?->photo_path)
+            <form method="POST" action="{{ route('settings.remove-photo') }}">
+              @csrf @method('DELETE')
+              <button type="submit" class="text-base font-semibold underline min-h-12 text-brand-blue-dark underline-offset-4 hover:text-ink">Remove the photo</button>
+            </form>
+          @endif
+        </div>
       </div>
     </section>
   </div>

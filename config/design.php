@@ -37,7 +37,7 @@ return [
         'near-black' => [
             'says' => 'A near-black surface. The main action is brand blue (x-button).',
             'pattern' => '~(?<![\w:-])(?:hover:|active:|focus:)?bg-(gray-800|gray-900|gray-950|black)\b~',
-            'baseline' => 114,
+            'baseline' => 112,
         ],
         'small-text' => [
             'says' => 'Text under 14px (text-xs, text-[10px] and the like). The smallest text is text-sm (14px), body text is 16px.',

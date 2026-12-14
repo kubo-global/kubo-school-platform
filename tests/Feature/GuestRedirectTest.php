@@ -25,7 +25,7 @@ class GuestRedirectTest extends TestCase
     public function a_guest_at_the_root_ends_up_on_login(): void
     {
         // "/" redirects to /dashboard (auth-gated), which now bounces guests to login.
-        $this->followingRedirects()->get('/')->assertOk()->assertSee('Welcome to KUBO');
+        $this->followingRedirects()->get('/')->assertOk()->assertSee("Who's logging in?", false);
     }
 
     #[Test]
