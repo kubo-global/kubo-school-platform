@@ -5,6 +5,7 @@ One command to look after the KUBO school servers from your own computer, over Z
 ```
 kubo                       in a terminal, a menu: pick a school and what to do
 kubo list                  the schools in your list
+kubo ping [--all]          every school at once: does its server answer
 kubo status <school>       reachable? version against main, settings, classes, pupils, marks
 kubo backup <school>       database dump, kept on the server and copied to ~/kubo-backups/<school>/
 kubo backups <school>      the dumps on the server; reads only
@@ -44,6 +45,10 @@ The school list, school files and class or teacher lists stay on your own machin
 - Nothing changes before someone says yes: you answer `y`, or an agent carries out a preview someone approved (see *For agents*). Every change goes through a KUBO artisan command (`kubo:setting`, `kubo:install`, `kubo:import`, `kubo:teachers`, `kubo:readiness`) that previews with a digest, applies only that digest and leaves a receipt on the server. kubo itself decides nothing, so the same rules hold from the web pages, a script or kubo. It needs a KUBO version that has those commands, so deploy first.
 - A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
 - A failed backup stops a deploy. `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. The deploy leaves a receipt on the server.
+
+## Is every school up?
+
+`kubo ping` asks every school's server whether it answers, and nothing more, sixteen at a time. It names the schools that need a hand (✕), then how many are up; `kubo ping --all` names every school. ssh offers no key and no password for this, so nothing asks for a passphrase or a touch: a server that says "Permission denied" has answered. Each school gets a second try after 3 seconds, because a fresh Ziti circuit often refuses the first connection. It exits 0 when every school answers and 4 when one does not; `--json` gives every school's state: `up`, `down`, `noname` when Ziti does not find it, `newkey` when this computer does not know its host key yet (it answered, so it counts as up), `changed` when the host key is another one. In the menu it is the last choice under "Which school?".
 
 ## Pupils and teachers
 
