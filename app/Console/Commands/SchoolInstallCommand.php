@@ -35,6 +35,14 @@ class SchoolInstallCommand extends Command
             if (! is_array($spec)) {
                 throw new InvalidArgumentException('Cannot read the school file as JSON.');
             }
+            // An image named in the school file is found next to it, unless its path is absolute.
+            $dir = dirname((string) realpath($this->argument('file')));
+            foreach (['photo', 'logo'] as $key) {
+                $path = $spec['school'][$key] ?? null;
+                if (is_string($path) && $path !== '' && ! str_starts_with($path, '/')) {
+                    $spec['school'][$key] = $dir.'/'.$path;
+                }
+            }
 
             if (! $this->option('apply')) {
                 $this->preview(SchoolInstall::preview($spec));
@@ -77,6 +85,10 @@ class SchoolInstallCommand extends Command
             $this->line("Setting:  {$k} = {$v}");
         }
         $this->line("Account:  {$e['admin']['first_name']} {$e['admin']['last_name']} (admin; password generated on apply)");
+        foreach ($e['images'] ?? [] as $key => $image) {
+            $label = str_pad(($key === 'logo' ? 'Crest' : 'Photo').':', 10);
+            $this->line("{$label}{$image['file']} ({$image['sha256']})");
+        }
         foreach ($e['unknown'] as $key => $note) {
             $this->line("Unknown:  {$key}: {$note}");
         }

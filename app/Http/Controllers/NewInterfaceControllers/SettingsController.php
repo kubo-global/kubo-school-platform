@@ -57,23 +57,19 @@ class SettingsController extends Controller
     }
 
     /**
-     * Upload the school logo used on report headers (NAT scores/analysis, term
-     * reports). Stored under public/logos and referenced by schools.logo_path,
-     * so the deliverables are no longer tied to a hard-coded asset.
+     * The school crest, on the login page and the report headers (NAT scores and
+     * analysis, term reports); the same operation as `kubo:school-logo`. No SVG:
+     * an SVG served from the school's own address can carry script.
      */
     public function updateLogo(Request $request)
     {
         $request->validate([
-            'logo' => 'required|image|mimes:png,jpg,jpeg,svg|max:2048',
+            'logo' => 'required|image|mimes:png,jpg,jpeg,webp|max:2048',
         ]);
 
-        $school = School::firstOrFail();
-
-        $filename = 'school-' . $school->id . '-' . time() . '.' . $request->file('logo')->getClientOriginalExtension();
-        $request->file('logo')->move(public_path('logos'), $filename);
-
-        $school->logo_path = 'logos/' . $filename;
-        $school->save();
+        $file = $request->file('logo')->getRealPath();
+        $logo = \App\Operations\SchoolLogo::forSchool();
+        $logo->apply($file, $logo->preview($file)['digest'], $request->user()->full_name);
 
         return $this->backToTab('school');
     }
