@@ -3,7 +3,7 @@
 # kubo: look after the KUBO school servers from your own computer, over Ziti.
 #
 #   kubo list                  the schools in the list
-#   kubo ping [--all]          every school at once: does its server answer
+#   kubo ping                  every school at once: does its server answer
 #   kubo status <school>       reachable? version against main, settings, counts
 #   kubo backup <school>       database dump, copied to ~/kubo-backups/<school>/
 #   kubo backups <school>      list the dumps on the server (the network's and kubo's); reads only
@@ -587,7 +587,7 @@ cmd_setup() {
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.9.3"
+KUBO_VERSION="0.9.4"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1319,10 +1319,9 @@ ping_words() {
 # At most this many schools are asked at the same time.
 PING_AT_ONCE=16
 
-# The schools that need a hand, then how many are up; --all names every school.
+# Every school, ● when it answers and ✕ when it does not, then how many are up.
 cmd_ping() {
-    local all="${1:-}" dir name target rest state says ok n=0 up=0 noname=0 lines="" sep="" busy=0 g="" y="" o=""
-    case "$all" in ""|--all) ;; *) fail 2 "usage: kubo ping [--all]" ;; esac
+    local dir name target rest state says ok n=0 up=0 noname=0 lines="" sep="" busy=0 g="" y="" o=""
     need_schools
     dir="$(mktemp -d "${TMPDIR:-/tmp}/kubo-ping.XXXXXX")" || die "cannot make a folder for the answers"
     [ -z "$JSON" ] && [ -t 2 ] && [ "$SCREEN" -eq 0 ] && printf '%sAsking every school...%s' "$C_GREY" "$C_OFF" >&2
@@ -1346,7 +1345,7 @@ cmd_ping() {
         if [ -n "$JSON" ]; then
             printf '%s{"school":%s,"up":%s,"state":"%s","says":%s}' "$sep" "$(jstr "$name")" "$ok" "$state" "$(jstr "$says")"
             sep=,
-        elif [ -n "$all" ] || [ "$state" != up ]; then
+        else
             if [ "$ok" = true ]; then lines="$lines  $g●$o "; else lines="$lines  $y✕$o "; fi
             lines="$lines$(printf '%-12s %s' "$name" "$says")"$'\n'
         fi
@@ -1369,7 +1368,7 @@ sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -
 # digest (preview, then --apply <digest>), yes (--yes, or a person at a
 # terminal), no (it only adds or reads), person (a terminal only).
 CATALOG='list||false|no|the schools in the list
-ping|[--all]|false|no|every school at once: does its server answer; names the ones that do not, --all names all (exit 4 if one does not)
+ping||false|no|every school at once: does its server answer (exit 4 if one does not)
 status|<school>|false|no|reachable? version against main, settings, counts
 backup|<school>|true|no|database dump, copied to ~/kubo-backups/<school>/ (adds a copy, changes nothing)
 backups|<school>|false|no|the dumps on the server
@@ -1437,7 +1436,7 @@ case "${1:-}" in
     support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
     ssh)    cmd_ssh "${2:-}" ;;
     list)   cmd_list ;;
-    ping)   cmd_ping "${2:-}" ;;
+    ping)   [ -z "${2:-}" ] || usage 2; cmd_ping ;;
     commands) cmd_commands ;;
     "") if [ -z "$JSON" ] && [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
     banner) [ -z "$JSON" ] || fail 2 "the banner is for a person at a terminal."; cmd_banner ;;

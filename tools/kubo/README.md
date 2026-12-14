@@ -5,7 +5,7 @@ One command to look after the KUBO school servers from your own computer, over Z
 ```
 kubo                       in a terminal, a menu: pick a school and what to do
 kubo list                  the schools in your list
-kubo ping [--all]          every school at once: does its server answer
+kubo ping                  every school at once: does its server answer
 kubo status <school>       reachable? version against main, settings, classes, pupils, marks
 kubo backup <school>       database dump, kept on the server and copied to ~/kubo-backups/<school>/
 kubo backups <school>      the dumps on the server; reads only
@@ -48,7 +48,7 @@ The school list, school files and class or teacher lists stay on your own machin
 
 ## Is every school up?
 
-`kubo ping` asks every school's server whether it answers, and nothing more, sixteen at a time. It names the schools that need a hand (✕), then how many are up; `kubo ping --all` names every school. ssh offers no key and no password for this, so nothing asks for a passphrase or a touch: a server that says "Permission denied" has answered. Each school gets a second try after 3 seconds, because a fresh Ziti circuit often refuses the first connection. It exits 0 when every school answers and 4 when one does not; `--json` gives every school's state: `up`, `down`, `noname` when Ziti does not find it, `newkey` when this computer does not know its host key yet (it answered, so it counts as up), `changed` when the host key is another one. In the menu it is the last choice under "Which school?".
+`kubo ping` asks every school's server whether it answers, and nothing more, sixteen at a time. It lists every school, ● when it answers and ✕ when it does not, then how many are up. ssh offers no key and no password for this, so nothing asks for a passphrase or a touch: a server that says "Permission denied" has answered. Each school gets a second try after 3 seconds, because a fresh Ziti circuit often refuses the first connection. It exits 0 when every school answers and 4 when one does not; `--json` gives every school's state: `up`, `down`, `noname` when Ziti does not find it, `newkey` when this computer does not know its host key yet (it answered, so it counts as up), `changed` when the host key is another one. In the menu it is the last choice under "Which school?".
 
 ## Pupils and teachers
 
