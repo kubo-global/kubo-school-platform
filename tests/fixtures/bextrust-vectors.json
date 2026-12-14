@@ -1,0 +1,114 @@
+{
+  "about": "Effects without their digest, their RFC 8785 canonical form, and the digest the protocol gives them. Compute the digest with your own code and compare.",
+  "protocol": "bextrust/0",
+  "vectors": [
+    {
+      "description": "a write: one new record, a seed, a measure",
+      "effect": {
+        "protocol": "bextrust/0",
+        "system": "notes",
+        "kind": "notes.add",
+        "input": {
+          "text": "Call the supplier back"
+        },
+        "version": "sha-256:1111111111111111111111111111111111111111111111111111111111111111",
+        "at": "2026-12-14T10:42:48Z",
+        "seed": "9f2c01ab",
+        "says": "Add the note \"Call the supplier back\".",
+        "changes": [
+          {
+            "what": "note",
+            "id": "n_9f2c01ab",
+            "before": null,
+            "after": {
+              "text": "Call the supplier back"
+            }
+          }
+        ],
+        "measures": {
+          "records": 1
+        },
+        "result": {
+          "id": "n_9f2c01ab"
+        }
+      },
+      "canonical": "{\"at\":\"2026-12-14T10:42:48Z\",\"changes\":[{\"after\":{\"text\":\"Call the supplier back\"},\"before\":null,\"id\":\"n_9f2c01ab\",\"what\":\"note\"}],\"input\":{\"text\":\"Call the supplier back\"},\"kind\":\"notes.add\",\"measures\":{\"records\":1},\"protocol\":\"bextrust/0\",\"result\":{\"id\":\"n_9f2c01ab\"},\"says\":\"Add the note \\\"Call the supplier back\\\".\",\"seed\":\"9f2c01ab\",\"system\":\"notes\",\"version\":\"sha-256:1111111111111111111111111111111111111111111111111111111111111111\"}",
+      "digest": "sha-256:9778be75d568effe24c8da9361149a39b046226cadf0faa974ca539d04f2e5f9"
+    },
+    {
+      "description": "a read: no changes, no seed",
+      "effect": {
+        "protocol": "bextrust/0",
+        "system": "notes",
+        "kind": "notes.list",
+        "input": {},
+        "version": "sha-256:1111111111111111111111111111111111111111111111111111111111111111",
+        "at": "2026-12-14T10:42:48Z",
+        "says": "List the 3 notes.",
+        "changes": [],
+        "measures": {
+          "records": 0
+        },
+        "result": {
+          "count": 3
+        }
+      },
+      "canonical": "{\"at\":\"2026-12-14T10:42:48Z\",\"changes\":[],\"input\":{},\"kind\":\"notes.list\",\"measures\":{\"records\":0},\"protocol\":\"bextrust/0\",\"result\":{\"count\":3},\"says\":\"List the 3 notes.\",\"system\":\"notes\",\"version\":\"sha-256:1111111111111111111111111111111111111111111111111111111111111111\"}",
+      "digest": "sha-256:b59af737aecc728a7adb9a7ac4c8da3c332a21f53b1c722bc17537a56c9f2aca"
+    },
+    {
+      "description": "names out of order, accents, a line break, an empty list and a large whole number",
+      "effect": {
+        "system": "school",
+        "protocol": "bextrust/0",
+        "kind": "school.rename",
+        "input": {
+          "to": "Élodie\nJallow",
+          "from": "Elodie"
+        },
+        "version": "sha-256:2222222222222222222222222222222222222222222222222222222222222222",
+        "at": "2026-12-14T11:00:00Z",
+        "says": "Rename Elodie to Élodie Jallow.",
+        "changes": [
+          {
+            "what": "pupil",
+            "id": "p_7",
+            "before": {
+              "name": "Elodie",
+              "tags": []
+            },
+            "after": {
+              "name": "Élodie\nJallow",
+              "tags": []
+            }
+          }
+        ],
+        "measures": {
+          "records": 1,
+          "amount_eur": 9007199254740991
+        },
+        "result": {}
+      },
+      "canonical": "{\"at\":\"2026-12-14T11:00:00Z\",\"changes\":[{\"after\":{\"name\":\"Élodie\\nJallow\",\"tags\":[]},\"before\":{\"name\":\"Elodie\",\"tags\":[]},\"id\":\"p_7\",\"what\":\"pupil\"}],\"input\":{\"from\":\"Elodie\",\"to\":\"Élodie\\nJallow\"},\"kind\":\"school.rename\",\"measures\":{\"amount_eur\":9007199254740991,\"records\":1},\"protocol\":\"bextrust/0\",\"result\":{},\"says\":\"Rename Elodie to Élodie Jallow.\",\"system\":\"school\",\"version\":\"sha-256:2222222222222222222222222222222222222222222222222222222222222222\"}",
+      "digest": "sha-256:9d47a8085156af08c872043430a53b599b9c184ad9ac3a117f29c0365bef7fcc"
+    },
+    {
+      "description": "a fraction is refused, not rounded",
+      "effect": {
+        "protocol": "bextrust/0",
+        "system": "shop",
+        "kind": "shop.refund",
+        "input": {
+          "amount": 12.5
+        },
+        "version": "sha-256:3333333333333333333333333333333333333333333333333333333333333333",
+        "at": "2026-12-14T11:00:00Z",
+        "says": "Refund 12.50 euros.",
+        "changes": [],
+        "measures": {},
+        "result": {}
+      },
+      "refused": "a number with a fraction"
+    }
+  ]
+}

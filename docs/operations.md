@@ -117,6 +117,29 @@ Without `--term` it takes the term we are in today (else the year's last); witho
 the PDFs land in `storage/app/analysis/<year>/<term>/`, two per class. A class with no
 marks in that term is listed and skipped, not printed empty.
 
+## Agents through a Bextrust gate
+
+KUBO speaks the Bextrust Action Protocol (`bextrust/0`), so an agent can ask for an act and a
+person approves exactly what it does before it happens. One entry point, JSON in and out:
+
+```bash
+php artisan bextrust describe                    # the operations: kubo.class_list, kubo.class_import
+php artisan bextrust preview < request.json      # what an act would do, with its digest; writes nothing
+php artisan bextrust apply   < request.json      # that exact effect, once, with the approval
+php artisan bextrust state                       # a fingerprint of what the operations can change
+```
+
+A class list for `kubo.class_import` goes in `storage/app/class-lists/` first; the input names
+the file, the grade and the class. Like `kubo:import`, the effect and the receipt carry counts,
+line numbers and genders, never a pupil's name. The receipt keeps who approved and which agent asked.
+
+To check it, on a test database only (the check applies its examples):
+
+```bash
+php artisan migrate:fresh --seed --seeder=BextrustTestInstanceSeeder
+bextrust protocol verify --writes -- php artisan bextrust
+```
+
 ## Updating a deployed server
 
 ```bash
