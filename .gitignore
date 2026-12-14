@@ -39,6 +39,7 @@ tests/fixtures/golden_master.json
 !resources/**/*.png
 database/seeders/NatSwallowSeeder.php
 /public/logos
+/public/school-photos
 
 # Local screenshot artifacts
 /kubo-site-screenshots.zip

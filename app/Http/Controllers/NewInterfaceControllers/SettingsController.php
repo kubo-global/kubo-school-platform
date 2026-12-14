@@ -78,6 +78,28 @@ class SettingsController extends Controller
         return $this->backToTab('school');
     }
 
+    /** The school photo on the login page; the same operation as `kubo:school-photo`. */
+    public function updatePhoto(Request $request)
+    {
+        $request->validate([
+            'photo' => 'required|image|mimes:jpg,jpeg,png,webp|max:8192',
+        ]);
+
+        $file = $request->file('photo')->getRealPath();
+        $photo = \App\Operations\SchoolPhoto::forSchool();
+        $photo->apply($file, $photo->preview($file)['digest'], $request->user()->full_name);
+
+        return $this->backToTab('school');
+    }
+
+    public function removePhoto(Request $request)
+    {
+        $photo = \App\Operations\SchoolPhoto::forSchool();
+        $photo->apply(null, $photo->preview(null)['digest'], $request->user()->full_name);
+
+        return $this->backToTab('school');
+    }
+
     public function index()
     {
         $schoolyear = Schoolyear::latest();

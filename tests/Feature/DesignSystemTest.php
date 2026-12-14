@@ -76,20 +76,35 @@ class DesignSystemTest extends TestCase
     {
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee('Welcome to KUBO')
-            ->assertSee('Student login')
+            ->assertSee("Who's logging in?", false)
+            ->assertSee('Staff')
+            ->assertSee('Pupil')
             ->assertSee(route('student-login.select-grade'), false)
             ->assertDontSee('backdrop-blur', false)
             ->assertDontSee('bg-white/10', false)
-            ->assertDontSee('fonts.googleapis', false);
+            ->assertDontSee('fonts.googleapis', false)
+            ->assertDontSee('font-hand', false);
     }
 
-    public function test_the_student_login_points_back_to_the_teacher_login(): void
+    public function test_the_staff_login_names_the_school_and_has_one_main_button(): void
+    {
+        \App\Models\School::factory()->create(['name' => 'Sunrise Lower Basic School']);
+
+        $html = $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Sunrise Lower Basic School')
+            ->getContent();
+
+        // Choosing yourself is a tile; logging in is the one yellow button.
+        $this->assertSame(1, substr_count($html, 'type="submit"'));
+    }
+
+    public function test_the_pupil_login_goes_back_to_the_start(): void
     {
         $this->get(route('student-login.select-grade'))
             ->assertOk()
             ->assertSee('What grade are you in?')
-            ->assertSee('Teacher login')
+            ->assertSee(route('login'), false)
             ->assertDontSee('backdrop-blur', false);
     }
 }

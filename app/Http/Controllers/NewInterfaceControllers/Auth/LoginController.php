@@ -156,10 +156,17 @@ class LoginController extends Controller
                           ->when($year, fn ($qq) => $qq->where('offerings.schoolyear_id', $year->id));
                   });
             })
+            ->with('roles')
             ->orderBy('first_name')
             ->get();
 
-        return view('pages.login', ['users' => $users]);
+        // The day as the school counts it: the term we are in and its week, if any.
+        $today = now();
+        $term = \App\Models\Term::where('start', '<=', $today->toDateString())
+            ->where('end', '>=', $today->toDateString())->first();
+        $week = $term ? intdiv((int) \Carbon\Carbon::parse($term->start)->startOfDay()->diffInDays($today->copy()->startOfDay()), 7) + 1 : null;
+
+        return view('pages.login', ['users' => $users, 'today' => $today, 'term' => $term, 'week' => $week]);
     }
 
     /**
