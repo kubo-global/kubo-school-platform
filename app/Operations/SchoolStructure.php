@@ -48,16 +48,25 @@ class SchoolStructure
     /** id => "First Last" (with "#id" where two staff share a name). */
     private array $staffNames = [];
 
+    /** id => "First Last #id" for archived staff, who can still be on a class. */
+    private array $archivedNames = [];
+
     public function __construct()
     {
         $this->school = School::first() ?? throw new RuntimeException('There is no school yet. Install KUBO first.');
         $this->year = Schoolyear::current() ?? Schoolyear::latest() ?? throw new RuntimeException('There is no school year yet.');
 
-        $staff = User::role(self::STAFF)->where('archived', false)->get(['id', 'first_name', 'last_name']);
-        $counts = $staff->countBy(fn ($u) => mb_strtolower(trim("{$u->first_name} {$u->last_name}")));
+        $staff = User::role(self::STAFF)->get(['id', 'first_name', 'last_name', 'archived']);
+        $active = $staff->where('archived', false);
+        $counts = $active->countBy(fn ($u) => mb_strtolower(trim("{$u->first_name} {$u->last_name}")));
         foreach ($staff as $u) {
             $name = trim("{$u->first_name} {$u->last_name}");
-            $this->staffNames[$u->id] = $counts[mb_strtolower($name)] > 1 ? "{$name} #{$u->id}" : $name;
+            if ($u->archived) {
+                // Still on a class, perhaps: always by id, so a name alone never picks them.
+                $this->archivedNames[$u->id] = "{$name} #{$u->id}";
+            } else {
+                $this->staffNames[$u->id] = $counts[mb_strtolower($name)] > 1 ? "{$name} #{$u->id}" : $name;
+            }
         }
     }
 
@@ -638,13 +647,13 @@ class SchoolStructure
 
     private function staffName(int $id): string
     {
-        return $this->staffNames[$id] ?? "#{$id}";
+        return $this->staffNames[$id] ?? $this->archivedNames[$id] ?? "#{$id}";
     }
 
     /** A staff member by "First Last" or "First Last #12"; refused when unknown or not unique. */
     private function staffId(string $name): int
     {
-        if (preg_match('/#(\d+)$/', $name, $m) && isset($this->staffNames[(int) $m[1]])) {
+        if (preg_match('/#(\d+)$/', $name, $m) && (isset($this->staffNames[(int) $m[1]]) || isset($this->archivedNames[(int) $m[1]]))) {
             return (int) $m[1];
         }
         $ids = array_keys(array_filter($this->staffNames, fn ($n) => mb_strtolower(preg_replace('/ #\d+$/', '', $n)) === mb_strtolower(trim($name))));

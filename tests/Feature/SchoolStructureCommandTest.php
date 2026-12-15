@@ -124,6 +124,26 @@ class SchoolStructureCommandTest extends TestCase
     }
 
     #[Test]
+    public function an_archived_teacher_still_on_a_class_exports_by_id_and_reads_back(): void
+    {
+        DB::table('teacher_offering')->insert(['offering_id' => $this->classA->id, 'user_id' => $this->aji->id, 'principal' => true]);
+        $this->aji->archived = true;
+        $this->aji->save();
+
+        $s = $this->export();
+        $this->assertSame("Aji Jabang #{$this->aji->id}", $s['classes'][0]['teachers'][0]['name']);
+        [$code, $out] = $this->preview($s);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('applying changes nothing', $out);
+
+        // A name alone does not pick an archived account.
+        $s['classes'][0]['teachers'] = [['name' => 'Aji Jabang', 'principal' => true]];
+        [$code, $out] = $this->preview($s);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('No staff member called Aji Jabang', $out);
+    }
+
+    #[Test]
     public function a_class_with_pupils_is_not_removed(): void
     {
         Enrollment::factory()->create(['offering_id' => $this->classA->id]);
