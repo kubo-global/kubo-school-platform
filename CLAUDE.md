@@ -98,6 +98,10 @@ Vite entry points: `resources/css/app.css` and `resources/js/app.js`. Vue 3 is a
 - Livewire file uploads max 12MB
 - Queue driver is synchronous (no background jobs)
 
+### Agents: everything by command too
+
+What a person can change in the web pages, an agent can change by command too: a `kubo:` command that previews with a digest, applies only that digest and leaves an `OperationReceipt` (see `kubo:setting`, `kubo:structure`, `kubo:school-photo`). The exceptions are a person's own judgement or sign-in (marks, lesson plans, passwords, PINs) and pupils' personal data (health, contacts, profiles). `config/agents.php` maps every route that changes something, and every Livewire screen, to its command or to why a person does it; `php artisan kubo:agent-check` (and `AgentCheckTest`) fails on a new one that is not on it. Its todo list may only get shorter: lower `todo_baseline` when a command takes an entry off.
+
 ### Accessibility and design system
 The UI targets WCAG 2.2 AA. Read `docs/design-system.md` before building UI. The principles are fixed; the look follows the KUBO brand guide (brand blue for structure, yellow only for the one main action, Work Sans, square white cards on a neutral canvas, the entry pages are the school's front door: the school's photo on the left, its crest and name, then Staff or Pupil, staff found by typing). Use `<x-button>`, `<x-input>`, `<x-label>` and `<x-entry>`, the `ink`/`ink-muted`/`control` tokens, 16px body text, 48px targets, no blur and nothing see-through. Run `php artisan kubo:design-check` after a view change; its ratchets in `config/design.php` may only go down. Two things that look like deletable cruft but are intentional:
 - `resources/views/vendor/pagination/*` and `resources/views/vendor/livewire/tailwind.blade.php` are **patched copies** of the framework default paginators — the disabled prev/next `<span>`s carry `role="link"` so their `aria-disabled`/`aria-label` are valid (a bare span is `generic`, which axe flags as `aria-prohibited-attr`). Don't delete them; re-sync on major Laravel/Livewire upgrades.
