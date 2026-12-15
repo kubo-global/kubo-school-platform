@@ -17,6 +17,8 @@
 #                              preview every change, ask, apply (grades, subjects, classes, terms, periods, modules)
 #   kubo staff <school> [<file>]      the staff accounts as one file (roles, archived, health access,
 #                              the staff list); with a file: preview, ask, apply. Never a password or PIN
+#   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
+#                              where each class's pupils go; with a file: preview (counts, never names), ask, apply
 #   kubo import <school> [<folder or file> [<grade> <class>]]
 #                              load class lists: preview all (counts, never names), ask, import
 #   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
@@ -34,6 +36,8 @@
 # 4 needs a hand. Nothing is asked without a terminal: a change previews with a
 # digest and stops with exit 3; --apply <digest> carries out exactly that preview
 # and refuses if it changed since; --yes is for a person who has read it.
+# --year <name> points import and structure at another school year, such as the
+# new one a rollover made.
 # --approval <ref> keeps the approval (e.g. a Bextrust ask) on the server's receipt.
 #
 # Ziti must be on (Ziti Desktop Edge on a Mac or Windows, ziti-edge-tunnel on Linux), with the identity and services the KUBO network
@@ -57,7 +61,7 @@ BACKUP_DIR="${KUBO_BACKUP_DIR:-$HOME/kubo-backups}"
 SSH_OPTS="-o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=$HOME/.ssh/kubo-%C -o ControlPersist=10m"
 TRIES="${KUBO_TRIES:-4}"
 
-JSON="${KUBO_JSON:-}"; YES=""; APPLY=""; APPROVAL=""; COMMAND=""; CMDLINE="kubo"
+JSON="${KUBO_JSON:-}"; YES=""; APPLY=""; APPROVAL=""; YEAR=""; COMMAND=""; CMDLINE="kubo"
 SCHOOL=""; PREVIEW=""; CLEANUP=""; DIGEST=""
 
 # A person reads lines on stdout. With --json an agent reads one JSON answer on
@@ -653,12 +657,13 @@ cmd_image() {
     result "$out" "$(done_fields)"
 }
 
-# --- structure and staff --------------------------------------------------------
-# Through KUBO's own `kubo:structure` and `kubo:staff`: the shape of the running
-# school as one file (grades, subjects, the classes of this year with their
-# subjects and teachers, terms, periods, modules), and the staff accounts as
-# another (names, roles, archived, health access, the staff list; never a
-# password or PIN). Without a file they print what is there now, the place to
+# --- structure, staff and rollover ---------------------------------------------
+# Through KUBO's own `kubo:structure`, `kubo:staff` and `kubo:rollover`: the shape
+# of the running school as one file (grades, subjects, the classes of this year
+# with their subjects and teachers, terms, periods, modules), the staff accounts
+# as another (names, roles, archived, health access, the staff list; never a
+# password or PIN), and the end of the school year as a third (the new year, its
+# classes, where each class's pupils go; counts, never names). Without a file they print what is there now, the place to
 # start; with one, the file goes to the server, the preview lists every change in
 # words with a digest, and only that digest is applied, with a receipt.
 
@@ -672,7 +677,7 @@ school_file() {
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:$1 "' "$name" \
         || fail 1 "this server's KUBO has no kubo:$name yet. Deploy first." "kubo deploy $SCHOOL"
     if [ -z "$file" ]; then
-        out="$(remote 'php artisan "kubo:$1"' "$name")" || fail 1 "$out"
+        out="$(remote 'php artisan "kubo:$1" ${2:+--year="$2"}' "$name" "$YEAR")" || fail 1 "$out"
         if [ -n "$JSON" ]; then
             printf '{"school":%s,"command":%s,%s:%s}\n' "$(jstr "$SCHOOL")" "$(jstr "$name")" "$(jstr "$name")" "$out"
         else
@@ -684,7 +689,7 @@ school_file() {
     need_approval "kubo:$name"
     CLEANUP="rm -f \"\$HOME/$tmp\""
     scp -q $SSH_OPTS "$file" "$TARGET:$tmp" || die "could not copy the $name file."
-    preview="$(remote 'php artisan "kubo:$1" "$HOME/$2"' "$name" "$tmp")" || { cleanup; fail 1 "$preview Nothing was changed."; }
+    preview="$(remote 'php artisan "kubo:$1" "$HOME/$2" ${3:+--year="$3"}' "$name" "$tmp" "$YEAR")" || { cleanup; fail 1 "$preview Nothing was changed."; }
     say "$preview"
     digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
     [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
@@ -693,18 +698,19 @@ school_file() {
 
     go_ahead "$digest" "$question"
     DIGEST="$digest"
-    out="$(remote 'php artisan "kubo:$1" "$HOME/$2" --apply --digest="$3" --by="$4" ${5:+--approval="$5"}; rc=$?; rm -f "$HOME/$2"; exit $rc' \
-        "$name" "$tmp" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not applied: $out"
+    out="$(remote 'php artisan "kubo:$1" "$HOME/$2" --apply --digest="$3" --by="$4" ${5:+--approval="$5"} ${6:+--year="$6"}; rc=$?; rm -f "$HOME/$2"; exit $rc' \
+        "$name" "$tmp" "$digest" "$(by)" "$APPROVAL" "$YEAR")" || fail 1 "not applied: $out"
     say "$out"
     result "$out" "$(done_fields)"
 }
 
 cmd_structure() { school_file structure "The structure" "Change the structure of ${1:-} like this?" "$@"; }
 cmd_staff() { school_file staff "The staff" "Change the staff accounts of ${1:-} like this?" "$@"; }
+cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new school year like this?" "$@"; }
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.12.0"
+KUBO_VERSION="0.13.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1175,7 +1181,7 @@ cmd_import() {
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:import "' \
         || fail 1 "this server's KUBO has no kubo:import yet. Deploy first." "kubo deploy $SCHOOL"
     if [ -z "$src" ]; then
-        out="$(remote 'php artisan kubo:import')"; say "$out"; result "$out"; return
+        out="$(remote 'php artisan kubo:import ${1:+--year="$1"}' "$YEAR")"; say "$out"; result "$out"; return
     fi
     need_approval kubo:import
 
@@ -1199,7 +1205,7 @@ cmd_import() {
         fi
         [ -n "$g" ] && [ -n "$c" ] || { cleanup; fail 2 "cannot tell the class from \"$base\"; give it." "kubo import $SCHOOL <file> \"Grade 1\" A"; }
         scp -q $SSH_OPTS "$f" "$TARGET:$dir/$i.csv" || { cleanup; die "could not copy $base."; }
-        out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3"' "$dir/$i.csv" "$g" "$c")" || failed=1
+        out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" ${4:+--year="$4"}' "$dir/$i.csv" "$g" "$c" "$YEAR")" || failed=1
         digest="$(printf '%s\n' "$out" | awk '/^digest: / {print $2}')"
         [ -n "$digest" ] || failed=1
         out="$(printf '%s\n' "$out" | grep -v '^digest: ' ; true)"
@@ -1222,8 +1228,8 @@ cmd_import() {
     DIGEST="$all"
     i=0
     while [ "$i" -lt "$n" ]; do
-        out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" --apply --digest="$4" --by="$5" ${6:+--approval="$6"}' \
-            "$dir/$i.csv" "${grades[$i]}" "${classes[$i]}" "${digests[$i]}" "$(by)" "$APPROVAL")" || failed=1
+        out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" --apply --digest="$4" --by="$5" ${6:+--approval="$6"} ${7:+--year="$7"}' \
+            "$dir/$i.csv" "${grades[$i]}" "${classes[$i]}" "${digests[$i]}" "$(by)" "$APPROVAL" "$YEAR")" || failed=1
         say "$out"
         results="${results:+$results
 }$out"
@@ -1494,6 +1500,7 @@ settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
 structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules); with a file, the changes, with a receipt
+rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
 staff|<school> [<file>]|true|digest|the staff accounts as one file (names, roles, archived, health access, the staff list); with a file, the changes, with a receipt. Never a password or PIN; a new account sets its PIN at school
 photo|<school> [<file> or remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
 logo|<school> [<file> or remove]|true|digest|the school crest, on the login page and the reports, with a receipt; without a file, what is set
@@ -1517,7 +1524,7 @@ cmd_commands() {
     printf '%s\n' "$CATALOG" | awk -F'|' "$JSON_AWK"'
         { c = c (NR > 1 ? "," : "") "{\"name\":" esc($1) ",\"args\":" esc($2) ",\"changes\":" $3 ",\"asks\":" esc($4) ",\"summary\":" esc($5) "}" }
         END { printf "[%s]", c }'
-    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt"}'
+    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt","--year <name>":"import and structure: another school year, such as the new one after a rollover"}'
     printf ',"exit_codes":{"0":"done or fine","1":"failed","2":"usage","3":"waits for a yes","4":"something needs a hand"}'
     printf ',"environment":{"KUBO_JSON":"1 for --json everywhere","KUBO_SCHOOLS":"the school list","KUBO_BACKUP_DIR":"where backups are copied","KUBO_TRIES":"tries to reach a server"}}\n'
 }
@@ -1532,6 +1539,8 @@ while [ $# -gt 0 ]; do
         --apply=*) APPLY="${1#--apply=}" ;;
         --approval) [ $# -ge 2 ] || fail 2 "--approval needs a reference."; APPROVAL="$2"; shift ;;
         --approval=*) APPROVAL="${1#--approval=}" ;;
+        --year) [ $# -ge 2 ] || fail 2 "--year needs the name of a school year."; YEAR="$2"; shift ;;
+        --year=*) YEAR="${1#--year=}" ;;
         --) shift; while [ $# -gt 0 ]; do ARGS+=("$1"); shift; done; break ;;
         *) ARGS+=("$1") ;;
     esac
@@ -1539,7 +1548,9 @@ while [ $# -gt 0 ]; do
 done
 set -- ${ARGS[@]+"${ARGS[@]}"}
 for a in "$@"; do CMDLINE="$CMDLINE $(shq "$a")"; done
+[ -z "$YEAR" ] || CMDLINE="$CMDLINE --year $(shq "$YEAR")"
 COMMAND="${1:-}"; [ "${1:-}" = support ] && [ "${3:-}" = done ] && COMMAND="support done"
+case "$COMMAND" in import|structure) ;; *) [ -z "$YEAR" ] || fail 2 "--year is for import and structure." ;; esac
 
 case "${1:-}" in
     status) cmd_status "${2:-}" ;;
@@ -1552,6 +1563,7 @@ case "${1:-}" in
     photo|logo) [ -z "${4:-}" ] || usage 2; cmd_image "$1" "${2:-}" "${3:-}" ;;
     structure) [ -z "${4:-}" ] || usage 2; cmd_structure "${2:-}" "${3:-}" ;;
     staff)  [ -z "${4:-}" ] || usage 2; cmd_staff "${2:-}" "${3:-}" ;;
+    rollover) [ -z "${4:-}" ] || usage 2; cmd_rollover "${2:-}" "${3:-}" ;;
     import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;

@@ -79,7 +79,8 @@ A school file can name both, by file name, next to it:
 - Removing is refused wherever it would take something with it: a class with pupils, marks, lesson plans or attendance, a subject with marks, plans or topics, a grade with classes in any year. A period's timetable lessons go with it, and the preview says how many.
 - A class is renamed with `"was"`: `{"grade": "Grade 1", "name": "Blue", "was": "A"}` keeps its pupils.
 - Teachers are named "First Last". When two staff share a name, the export writes "First Last #12", and the file must too. An archived teacher who is still on a class is always written with the id. A teacher needs an account first (`kubo teachers` or `kubo staff`).
-- Terms change their dates and locks here. Which terms there are is the rollover's work.
+- Terms change their dates and locks here. Which terms there are is the rollover's work (`kubo rollover`).
+- Without `--year`, the export is of the year running now. `--year "2027-2028"` exports another, such as the next one after a rollover.
 
 ## The staff accounts
 
@@ -92,6 +93,22 @@ A school file can name both, by file name, next to it:
 - Someone sees health records either through their role (the export says `"role"`; change it in Settings, Permissions) or by name (`true` or `false` here).
 - A change that would leave no active headmaster or admin is refused.
 - Which classes and subjects someone teaches is in `kubo structure`.
+
+## The end of the school year
+
+`kubo rollover <school> > rollover.json` writes a proposal for the next school year: its name and dates (a year on from this one), its terms, and for every class of this year where its pupils go. Each class moves up one grade, to the class of the same name, or else to the first class of that grade. The last grade leaves the school. Change what does not fit and run `kubo rollover <school> rollover.json`. The preview shows the new year and its terms, the classes it gets, and per class how many pupils move up, repeat or leave. It never shows a name.
+
+```json
+"classes": { "Grade 5": "Grade 6", "Grade 6": "leaves" },
+"pupils": { "1043": "repeats", "1077": "leaves", "1101": "Grade 3 B" }
+```
+
+- `"classes"` names every class of the year that ends. A class is written as its grade and its name, "Grade 1 A", or the grade alone when it has no name. The same class again means its pupils repeat. A class the new year does not have yet is made, without subjects or teachers.
+- `"pupils"` holds the exceptions, by pupil id: `"repeats"`, `"leaves"` or another class. A pupil's id is the number in the address of their page (…/students/1043), so the file needs no names. A class that splits in two is written as one class in `"classes"` plus the pupils for the other in `"pupils"`.
+- The new year gets the classes of the year that ends, with their subjects (in every term) and their teachers. A teacher whose account is archived is left behind, and the preview names them. The NAT setup carries over too.
+- A pupil who leaves is archived, and so keeps their marks and reports. Last year's classes stay as they were.
+- When the new year was already made on the rollover screen, its dates and terms stay as they are, and only the classes it lacks are added. A pupil already in one of its classes stays there, so running the same file a second time changes nothing.
+- New pupils go in with `kubo import <school> <lists> --year "2027-2028"`. `kubo structure <school> --year "2027-2028"` exports the new year's classes and teachers to change before it starts. A structure file names its year, so changing it needs no `--year`.
 
 ## What a school still lacks
 
