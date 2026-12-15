@@ -78,8 +78,20 @@ A school file can name both, by file name, next to it:
 - A part the file leaves out stays as it is, so a file with only `"modules"` changes only the modules. A part it has is the whole of it: a class missing from `"classes"` is removed.
 - Removing is refused wherever it would take something with it: a class with pupils, marks, lesson plans or attendance, a subject with marks, plans or topics, a grade with classes in any year. A period's timetable lessons go with it, and the preview says how many.
 - A class is renamed with `"was"`: `{"grade": "Grade 1", "name": "Blue", "was": "A"}` keeps its pupils.
-- Teachers are named "First Last". When two staff share a name, the export writes "First Last #12", and the file must too. A teacher needs an account first (`kubo teachers`).
+- Teachers are named "First Last". When two staff share a name, the export writes "First Last #12", and the file must too. An archived teacher who is still on a class is always written with the id. A teacher needs an account first (`kubo teachers` or `kubo staff`).
 - Terms change their dates and locks here. Which terms there are is the rollover's work.
+
+## The staff accounts
+
+`kubo staff <school> > staff.json` writes the staff accounts as one file: for each person the id, name, email, roles, whether the account is archived, whether they may see health records, how they sign in, and the staff list's record (status, PRN, TIN, dates of appointment and confirmation, gender, phone). Change it and run `kubo staff <school> staff.json`. As with the structure, the preview lists every change in words, and only that preview is applied, with one receipt.
+
+- An account is named by its id. A person the file leaves out stays as they are, and so does a field an entry leaves out: `{"staff": [{"id": 12, "archived": true}]}` archives one account and changes nothing else.
+- An entry without an id is a new account: `{"first": "Mariama", "last": "Bojang", "roles": ["teacher"]}`. It gets no password anyone knows. The person sets their own PIN at school, on the screen of whoever manages the accounts (Users, Set up sign-in). When someone already has that name, the file says `"new": true` to add a second person.
+- Passwords and PINs never pass through the file, the preview or the receipt. A file with one is refused. The PRN, TIN and phone show in the preview only as set, changed or cleared.
+- `"remove": true` removes an account only when nothing else in the school names it. An account with classes, marks, lesson plans, attendance or enrolments is archived instead.
+- Someone sees health records either through their role (the export says `"role"`; change it in Settings, Permissions) or by name (`true` or `false` here).
+- A change that would leave no active headmaster or admin is refused.
+- Which classes and subjects someone teaches is in `kubo structure`.
 
 ## What a school still lacks
 

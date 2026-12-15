@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 24,
+    'todo_baseline' => 19,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -67,6 +67,13 @@ return [
         'POST settings/period' => ['command' => 'kubo:structure'],
         'DELETE settings/period/{period}' => ['command' => 'kubo:structure'],
         'POST settings/modules/{slug}' => ['command' => 'kubo:structure'],
+        // Staff accounts, never a password or PIN; the subject teaching that the
+        // edit page also sets is in kubo:structure.
+        'POST users' => ['command' => 'kubo:staff'],
+        'PUT users/{user}' => ['command' => 'kubo:staff'],
+        'DELETE users/{user}' => ['command' => 'kubo:staff'],
+        'POST users/{user}/toggle-archive' => ['command' => 'kubo:staff'],
+        'POST users/{user}/toggle-health-access' => ['command' => 'kubo:staff'],
 
         // ---- A machine already calls it ----
         'POST api/backup/report' => ['machine' => 'the backup job reports each backup here'],
@@ -105,11 +112,6 @@ return [
         'POST settings/instructional-hours' => ['todo' => 'instructional hours'],
         'POST timetable/{offering}' => ['todo' => 'the timetable'],
         'POST timetable/{offering}/hours' => ['todo' => 'instructional hours'],
-        'POST users' => ['todo' => 'staff accounts, without passwords'],
-        'PUT users/{user}' => ['todo' => 'staff accounts, without passwords'],
-        'DELETE users/{user}' => ['todo' => 'staff accounts, without passwords'],
-        'POST users/{user}/toggle-archive' => ['todo' => 'staff accounts, without passwords'],
-        'POST users/{user}/toggle-health-access' => ['todo' => 'who may see health records'],
         'POST rollover' => ['todo' => 'the year-end rollover'],
         'POST rollover/{schoolyear}/promote' => ['todo' => 'the year-end rollover'],
         'POST rollover/{schoolyear}/new-students' => ['todo' => 'the year-end rollover'],
