@@ -19,8 +19,8 @@ use RuntimeException;
 
 /**
  * The shape of a running school as one file: its grades, subjects, the classes of
- * this school year with their subjects and teachers, the terms, the periods of the
- * day and the modules. The same rules as Settings, for an agent or a script.
+ * this school year (or another, by name) with their subjects and teachers, the
+ * terms, the periods of the day and the modules. The same rules as Settings, for an agent or a script.
  *
  *   export()                   the shape now, as the file would hold it
  *   preview($file)             every change in words, and a digest; writes nothing
@@ -51,10 +51,13 @@ class SchoolStructure
     /** id => "First Last #id" for archived staff, who can still be on a class. */
     private array $archivedNames = [];
 
-    public function __construct()
+    /** @param  ?string  $year  a school year by name; the running one when null */
+    public function __construct(?string $year = null)
     {
         $this->school = School::first() ?? throw new RuntimeException('There is no school yet. Install KUBO first.');
-        $this->year = Schoolyear::current() ?? Schoolyear::latest() ?? throw new RuntimeException('There is no school year yet.');
+        $this->year = $year !== null
+            ? (Schoolyear::where('name', $year)->first() ?? throw new InvalidArgumentException("No school year {$year}; the years are ".Schoolyear::orderBy('start')->pluck('name')->implode(', ').'.'))
+            : (Schoolyear::current() ?? Schoolyear::latest() ?? throw new RuntimeException('There is no school year yet.'));
 
         $staff = User::role(self::STAFF)->get(['id', 'first_name', 'last_name', 'archived']);
         $active = $staff->where('archived', false);
@@ -89,7 +92,8 @@ class SchoolStructure
                 $bySubject[$subjectNames[$r->subject_id] ?? "#{$r->subject_id}"][] = $this->staffName($r->user_id);
             }
             ksort($bySubject);
-            $classes[] = ['grade' => $o->grade->name, 'name' => $o->name, 'subjects' => $subjects, 'teachers' => $teachers, 'subject_teachers' => (object) $bySubject];
+            // A class without a name has null or "" (the rollover screen's); both export as null.
+            $classes[] = ['grade' => $o->grade->name, 'name' => $o->name === '' ? null : $o->name, 'subjects' => $subjects, 'teachers' => $teachers, 'subject_teachers' => (object) $bySubject];
         }
 
         $modules = [];

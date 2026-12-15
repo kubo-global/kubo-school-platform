@@ -14,7 +14,9 @@ use RuntimeException;
  *   kubo:structure > school.json                       the shape now: grades, subjects, classes, terms, periods, modules
  *   kubo:structure school.json                         preview every change, with a digest; writes nothing
  *   kubo:structure school.json --apply --digest=…      apply exactly that preview, with a receipt
+ *   kubo:structure --year=2026-2027 > next.json        another school year, such as the next one after kubo:rollover
  *
+ * A file works on the year it names in "year"; without --year or "year", the running year.
  * --json prints the preview or the result as one JSON object. The text preview ends
  * in `digest: …`, the line `kubo` reads.
  */
@@ -26,6 +28,7 @@ class SchoolStructureCommand extends Command
         {--digest= : The digest the preview printed}
         {--by= : Who applies it, kept on the receipt}
         {--approval= : The approval this apply carries out, kept on the receipt}
+        {--year= : A school year by name; the running year when left out}
         {--json : Print JSON}';
 
     protected $description = 'Print the shape of the school (grades, subjects, classes, terms, periods, modules), or preview and apply a changed one.';
@@ -33,9 +36,9 @@ class SchoolStructureCommand extends Command
     public function handle(): int
     {
         try {
-            $structure = new SchoolStructure;
             $path = $this->argument('file');
             if ($path === null) {
+                $structure = new SchoolStructure($this->option('year') ?: null);
                 $this->line(json_encode($structure->export(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
                 return self::SUCCESS;
@@ -45,6 +48,7 @@ class SchoolStructureCommand extends Command
             if (! is_array($file)) {
                 throw new InvalidArgumentException('Cannot read the structure file as JSON.');
             }
+            $structure = new SchoolStructure($this->option('year') ?: (is_string($file['year'] ?? null) ? $file['year'] : null));
 
             if (! $this->option('apply')) {
                 $effect = $structure->preview($file);

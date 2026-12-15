@@ -245,7 +245,8 @@ php-fpm and nginx.
 [`tools/kubo`](tools/kubo/README.md) is a command for the people who look after the servers.
 Over Ziti, with your own ssh key, it shows a school's status, makes backups, deploys with a
 preview, sets up a fresh install, imports class lists and class teachers, changes the
-school's structure and its staff accounts from a file, and lists what a school still lacks. It runs on macOS and Linux.
+school's structure and its staff accounts from a file, moves a school on to the next school year
+from a file, and lists what a school still lacks. It runs on macOS and Linux.
 
 ### Backups & restore
 

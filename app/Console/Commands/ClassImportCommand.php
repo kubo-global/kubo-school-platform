@@ -19,6 +19,8 @@ use RuntimeException;
  *   kubo:import list.csv --grade="Grade 1" --class=A     preview: counts and problem lines, no names
  *   kubo:import list.csv --grade="Grade 1" --class=A --apply --digest=…
  *
+ * --year="2026-2027" works on another school year, such as the new one kubo:rollover made.
+ *
  * The same rules as the import screen (ClassImport); output never shows names.
  */
 class ClassImportCommand extends Command
@@ -27,6 +29,7 @@ class ClassImportCommand extends Command
         {file? : The class list (CSV: first name, last name, gender, birth date)}
         {--grade= : The grade, e.g. "Grade 1"}
         {--class= : The class within the grade, e.g. A}
+        {--year= : A school year by name; the current one when left out}
         {--apply : Import; needs --digest from the preview}
         {--digest= : The digest the preview printed}
         {--by= : Who applies it, kept on the receipt}
@@ -78,11 +81,13 @@ class ClassImportCommand extends Command
         }
     }
 
-    /** The classes of the current school year, in grade order. */
+    /** The classes of the school year (--year, else the current one), in grade order. */
     private function offerings(): Collection
     {
-        $year = Schoolyear::current() ?? Schoolyear::orderByDesc('id')->first()
-            ?? throw new RuntimeException('There is no school year yet.');
+        $name = (string) $this->option('year');
+        $year = $name !== ''
+            ? (Schoolyear::where('name', $name)->first() ?? throw new InvalidArgumentException("No school year {$name}; the years are ".Schoolyear::orderBy('start')->pluck('name')->implode(', ').'.'))
+            : (Schoolyear::current() ?? Schoolyear::orderByDesc('id')->first() ?? throw new RuntimeException('There is no school year yet.'));
 
         return Offering::where('schoolyear_id', $year->id)->with('grade')->get()
             ->sortBy(fn ($o) => Grade::sortKey($o->grade?->name).'-'.$o->name)->values();
@@ -95,7 +100,7 @@ class ClassImportCommand extends Command
         $match = $this->offerings()->filter(fn ($o) => strcasecmp($o->grade?->name ?? '', $grade) === 0 && strcasecmp($o->name, $class) === 0);
         if ($match->count() !== 1) {
             $known = $this->offerings()->map(fn ($o) => trim($o->grade?->name.' '.$o->name))->implode(', ');
-            throw new InvalidArgumentException("No single class \"{$grade} {$class}\" this year. Classes: {$known}.");
+            throw new InvalidArgumentException("No single class \"{$grade} {$class}\" in that school year. Classes: {$known}.");
         }
 
         return $match->first();
