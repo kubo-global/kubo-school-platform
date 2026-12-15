@@ -148,6 +148,11 @@ The UI targets **WCAG 2.2 AA**. The design system in
 [`docs/design-system.md`](docs/design-system.md) sets the colours, text sizes, components
 and rules, and `php artisan kubo:design-check` holds the views to it (CI runs it).
 
+What a person can change in the web pages, an agent can change by command too, with a
+preview, a digest and a receipt, except where a person's own judgement or pupils' personal
+data is at stake. `php artisan kubo:agent-check` prints that map from `config/agents.php`
+and fails on an action that is not on it (CI runs it).
+
 - Text meets the AA contrast minimum (4.5:1) — muted text uses `text-gray-500` or darker,
   and the per-grade class colour palette keeps every background/text pair ≥ 4.5:1.
 - Form controls have an accessible name (a `<label>`, or `aria-label` for per-row controls).
