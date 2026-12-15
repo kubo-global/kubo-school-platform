@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 19,
+    'todo_baseline' => 16,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -112,9 +112,9 @@ return [
         'POST settings/instructional-hours' => ['todo' => 'instructional hours'],
         'POST timetable/{offering}' => ['todo' => 'the timetable'],
         'POST timetable/{offering}/hours' => ['todo' => 'instructional hours'],
-        'POST rollover' => ['todo' => 'the year-end rollover'],
-        'POST rollover/{schoolyear}/promote' => ['todo' => 'the year-end rollover'],
-        'POST rollover/{schoolyear}/new-students' => ['todo' => 'the year-end rollover'],
+        'POST rollover' => ['command' => 'kubo:rollover'],
+        'POST rollover/{schoolyear}/promote' => ['command' => 'kubo:rollover'],
+        'POST rollover/{schoolyear}/new-students' => ['command' => 'kubo:import'],
         'POST kolibri/curricula/{slug}/install' => ['todo' => 'Kolibri curricula'],
         'POST kolibri/mapping' => ['todo' => 'mapping Kolibri content to skills'],
         'DELETE kolibri/mapping/{mapId}' => ['todo' => 'mapping Kolibri content to skills'],
