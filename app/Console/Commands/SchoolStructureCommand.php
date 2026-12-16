@@ -11,7 +11,8 @@ use RuntimeException;
 /**
  * The shape of the running school as one file (see App\Operations\SchoolStructure):
  *
- *   kubo:structure > school.json                       the shape now: grades, subjects, classes, terms, periods, modules
+ *   kubo:structure > school.json                       the shape now: grades, subjects, classes, terms, periods, modules,
+ *                                                      grade bands, assessment weights, staff statuses
  *   kubo:structure school.json                         preview every change, with a digest; writes nothing
  *   kubo:structure school.json --apply --digest=…      apply exactly that preview, with a receipt
  *   kubo:structure --year=2026-2027 > next.json        another school year, such as the next one after kubo:rollover
@@ -31,7 +32,7 @@ class SchoolStructureCommand extends Command
         {--year= : A school year by name; the running year when left out}
         {--json : Print JSON}';
 
-    protected $description = 'Print the shape of the school (grades, subjects, classes, terms, periods, modules), or preview and apply a changed one.';
+    protected $description = 'Print the shape of the school (grades, subjects, classes, terms, periods, modules, grade bands, assessment weights, staff statuses), or preview and apply a changed one.';
 
     public function handle(): int
     {
