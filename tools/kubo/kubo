@@ -41,6 +41,12 @@
 #   kubo usage [<school> [<weeks>]]   how much a school uses KUBO: marks, registers, lesson plans,
 #                              remarks and health records per week and per class, the last 4 weeks
 #                              (counts only); without a school, one line per school
+#   kubo clients [<school>]    the computer lab as a map: every client (KUBO X) on, off or in trouble, and
+#                              whether an update waits; in a terminal, pick one and act on it, l and r turn
+#                              the room. --demo: made-up clients until they check in; --turn left|right|around
+#   kubo clients <school> do <action> [<text>]   update, homepage <address>, browser-reset, restart,
+#                              shutdown, identify or message <text>, for every client: preview, ask, send
+#   kubo client <school> <n> [do <action> [<text>]]   one client, all it reports; with do, for it alone
 #   kubo open <school> <key> <note>   write down something not known yet (e.g. year.dates)
 #   kubo confirm <school> <key>       it is settled
 #   kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
@@ -80,7 +86,7 @@ SSH_OPTS="-o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=
 TRIES="${KUBO_TRIES:-4}"
 
 JSON="${KUBO_JSON:-}"; YES=""; APPLY=""; APPROVAL=""; YEAR=""; COMMAND=""; CMDLINE="kubo"
-SCHOOL=""; PREVIEW=""; CLEANUP=""; DIGEST=""
+SCHOOL=""; PREVIEW=""; CLEANUP=""; DIGEST=""; DEMO=""; TURN=""; TARGET=""
 
 # A person reads lines on stdout. With --json an agent reads one JSON answer on
 # stdout, so the lines a person would see go to stderr.
@@ -881,7 +887,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.19.0"
+KUBO_VERSION="0.20.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1035,8 +1041,10 @@ banner_frames() {
 truecolor() { case "${COLORTERM:-}" in truecolor|24bit) return 0 ;; esac; return 1; }
 if truecolor; then
     C_DIM=$'\033[38;2;78;78;84m'; C_GREY=$'\033[38;2;128;124;136m'; C_BLUE=$'\033[38;2;74;118;185m'; C_YEL=$'\033[38;2;255;205;49m'; C_GREEN=$'\033[38;2;92;170;98m'
+    C_RED=$'\033[38;2;214;84;72m'
 else
     C_DIM=$'\033[38;5;239m'; C_GREY=$'\033[38;5;244m'; C_BLUE=$'\033[38;5;67m'; C_YEL=$'\033[38;5;221m'; C_GREEN=$'\033[38;5;71m'
+    C_RED=$'\033[38;5;167m'
 fi
 C_OFF=$'\033[0m'
 
@@ -1228,9 +1236,9 @@ cmd_banner() {
 # key away (r). Leaving gives the terminal back as it was, with every answer of
 # the visit printed into it to scroll back to and copy. `kubo banner` always
 # plays the banner, in the terminal itself.
-MENU_ACTIONS=("status" "readiness" "usage" "settings" "backups" "deploy" "backup" "support" "support_done" "ssh")
+MENU_ACTIONS=("status" "readiness" "usage" "clients" "settings" "backups" "deploy" "backup" "support" "support_done" "ssh")
 MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "usage: marks and registers, the last 4 weeks" \
-    "settings: what is set, what is allowed" \
+    "clients: the lab, client by client" "settings: what is set, what is allowed" \
     "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" \
     "support: a sign-in link, 15 minutes" "support done: remove the support account" "ssh: a shell on the server")
 
@@ -1271,6 +1279,14 @@ flush() {   # the answers kept so far, into the terminal, once
 run() {
     local school="$1" act="$2" title
     title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "${school:-every school}" "$C_GREY" "${act//_/ }" "$C_OFF")"
+    if [ "$act" = clients ]; then
+        # the room has a screen of its own; an error, and what it showed, land in the answer
+        RUNS=$((RUNS + 1)); ANSWER="$LOG/$(printf '%03d' "$RUNS")"
+        printf '%s\n' "$title" >"$ANSWER"
+        ( cmd_clients "$school" ) 2>>"$ANSWER" || true
+        printf '\033[?25l'
+        return 0
+    fi
     if [ "$act" = ssh ]; then
         # what came before goes into the terminal first, so its history keeps the order
         printf '\033[?1049l\033[?25h'; SCREEN=0
@@ -1709,6 +1725,761 @@ cmd_ping() {
     [ "$up" -eq "$n" ] || exit 4
 }
 
+# --- clients: the computer lab -------------------------------------------------------
+# Every computer in a school's lab is a client: a KUBO X (a Raspberry Pi on the back
+# of its monitor) that checks in with the school's server every 30 s and says how it
+# is. Telemetry only: never who uses it or what is on its screen. Its number belongs
+# to its place in the room, not to the hardware, so a swapped board or card keeps it.
+# A room file draws the lab (rooms/<school>.room next to kubo, or in
+# ~/.config/kubo/rooms); rooms/theswallow.room explains the format. Until the clients
+# check in, --demo shows every screen with made-up clients.
+
+# The room file, drawn. part=room is the room file, part=data the clients' lines.
+#   mode=numbers  the client numbers, front to back and left to right
+#   mode=name     the room's name
+#   mode=map      a first line "SEL <n> VIEW <v> W <w> H <h> PROJ <0|1>", then the
+#                 map: view 0 as seen from the back, 1 turned left (the screen on the
+#                 left), 2 turned around, 3 turned right; auto picks 0 or 1, whichever
+#                 fits fitw x fith (clip=1 cuts it to that). move (up, down, left, right) goes from sel to the
+#                 nearest client that way; mark=1 marks the selected one.
+# A seat is 7 characters wide inside its box; tables that touch share their border,
+# so every corner is worked out from the lines that meet there.
+ROOM_AWK='
+function fail_(m) { print "ERR " m; bad = 1; exit 1 }
+function depth(t, g,   r) {
+    D[1] = 0
+    for (r = 2; r <= nrows; r++) D[r] = D[r - 1] + t + (gap[r] > 0 ? 1 + gap[r] * g : 0)
+    DL = D[nrows]
+}
+function geom(v,   i, y0, x0) {
+    if (v == 0 || v == 2) {
+        depth(2, 1); y0 = proj ? 4 : 3
+        W = 4 * S + 7; H = y0 + DL + 5
+        for (i = 1; i <= ns; i++) {
+            if (v == 0) { px[i] = 3 + 4 * ss[i]; py[i] = y0 + D[sr[i]] }
+            else { px[i] = 3 + 4 * (S - ss[i] - 2); py[i] = 2 + DL - D[sr[i]] }
+        }
+        pjx = 3 + 2 * S; pjy = (v == 0) ? 2 : H - 3
+    } else {
+        depth(8, 2); x0 = proj ? 8 : 5
+        W = x0 + DL + 12; H = S + 5
+        for (i = 1; i <= ns; i++) {
+            if (v == 1) { px[i] = x0 + D[sr[i]]; py[i] = S - ss[i] }
+            else { px[i] = 3 + DL - D[sr[i]]; py[i] = 2 + ss[i] }
+        }
+        pjy = 2 + int(S / 2); pjx = (v == 1) ? 4 : W - 5
+    }
+}
+function over(a, b) { return (b > 0 && a > b) ? a - b : 0 }
+function put(y, x, ch, c) { if (y >= 0 && y < H && x >= 0 && x < W) { TX[y, x] = ch; TC[y, x] = c } }
+function edge(y, x, d) { E[y, x, d] = 1; HAS[y, x] = 1 }
+function box(x, y,   i) {
+    for (i = x; i <= x + 8; i++) {
+        if (i > x) { edge(y, i, "L"); edge(y + 2, i, "L") }
+        if (i < x + 8) { edge(y, i, "R"); edge(y + 2, i, "R") }
+    }
+    for (i = y; i <= y + 2; i++) {
+        if (i > y) { edge(i, x, "U"); edge(i, x + 8, "U") }
+        if (i < y + 2) { edge(i, x, "D"); edge(i, x + 8, "D") }
+    }
+}
+function corner(y, x,   k) {
+    k = (((y, x, "U") in E) ? 1 : 0) (((y, x, "D") in E) ? 1 : 0) (((y, x, "L") in E) ? 1 : 0) (((y, x, "R") in E) ? 1 : 0)
+    return JX[k]
+}
+function cell(i, picked,   x, y, n, st) {
+    x = px[i]; y = py[i] + 1
+    if (sn[i] == "P") { put(y, x + 4, "◇", grey); return }
+    n = sn[i]; st = (n in ST) ? ST[n] : "never"
+    if (picked) { put(y, x + 1, "▸", yel); put(y, x + 7, "◂", yel) }
+    if (n >= 100) { put(y, x + 1, substr(n "", 1, 1), ""); put(y, x + 2, substr(n "", 2, 1), ""); put(y, x + 3, substr(n "", 3, 1), "") }
+    else if (n >= 10) { put(y, x + 2, substr(n "", 1, 1), ""); put(y, x + 3, substr(n "", 2, 1), "") }
+    else put(y, x + 3, n "", "")
+    if (st == "on") put(y, x + 5, "●", green)
+    else if (st == "off") put(y, x + 5, "○", grey)
+    else if (st == "trouble") put(y, x + 5, "✕", red)
+    else put(y, x + 5, "◌", dim)
+    if ((n in VER) && VER[n] != "" && CUR != "" && VER[n] != CUR) put(y, x + 6, "↑", blue)
+}
+function walls(   x, y) {
+    for (x = 1; x < W - 1; x++) { put(0, x, "─", dim); put(H - 1, x, "─", dim) }
+    for (y = 1; y < H - 1; y++) { put(y, 0, "│", dim); put(y, W - 1, "│", dim) }
+    put(0, 0, "┌", dim); put(0, W - 1, "┐", dim); put(H - 1, 0, "└", dim); put(H - 1, W - 1, "┘", dim)
+}
+function screen_(v,   i, c, x, y, w, lab) {
+    if (v == 0 || v == 2) {
+        w = 22; if (w > W - 6) w = W - 6
+        x = pjx - int(w / 2); y = (v == 0) ? 1 : H - 2; c = (v == 0) ? "▔" : "▁"
+        for (i = 0; i < w; i++) put(y, x + i, c, grey)
+        lab = " screen "
+        if (w >= 12) for (i = 1; i <= 8; i++) put(y, x + int((w - 8) / 2) + i - 1, substr(lab, i, 1), grey)
+    } else {
+        x = (v == 1) ? 1 : W - 2; c = (v == 1) ? "▌" : "▐"
+        for (i = -3; i <= 3; i++) if (pjy + i >= 1 && pjy + i <= H - 2) put(pjy + i, x, c, grey)
+    }
+}
+function door(v,   dw, f, u, w, x, y, i, lab) {
+    if (!("door" in meta)) return
+    split(meta["door"], dw, /[ \t]+/)
+    f = (dw[2] == "left" || dw[2] == "front") ? 0.15 : ((dw[2] == "right" || dw[2] == "back") ? 0.85 : 0.5)
+    if (dw[1] == "front") { u = f; w = 0 } else if (dw[1] == "back") { u = f; w = 1 }
+    else if (dw[1] == "left") { u = 0; w = f } else { u = 1; w = f }
+    if (v == 0) { x = u; y = w } else if (v == 2) { x = 1 - u; y = 1 - w }
+    else if (v == 1) { x = w; y = 1 - u } else { x = 1 - w; y = u }
+    x = int(x * (W - 1) + 0.5); y = int(y * (H - 1) + 0.5)
+    if (y == 0 || y == H - 1) {
+        if (x < 4) x = 4
+        if (x > W - 5) x = W - 5
+        lab = " door "; for (i = 1; i <= 6; i++) put(y, x - 3 + i, substr(lab, i, 1), grey)
+    } else {
+        if (y < 3) y = 3
+        if (y > H - 4) y = H - 4
+        lab = "door"; for (i = 1; i <= 4; i++) put(y - 2 + i, x, substr(lab, i, 1), grey)
+    }
+}
+BEGIN {
+    JX["0011"] = "─"; JX["0001"] = "─"; JX["0010"] = "─"; JX["1100"] = "│"; JX["1000"] = "│"; JX["0100"] = "│"
+    JX["0101"] = "┌"; JX["0110"] = "┐"; JX["1001"] = "└"; JX["1010"] = "┘"
+    JX["1101"] = "├"; JX["1110"] = "┤"; JX["0111"] = "┬"; JX["1011"] = "┴"; JX["1111"] = "┼"
+}
+part == "room" {
+    line = $0
+    if (line ~ /^[ \t]*#/) next
+    sub(/#.*/, "", line); sub(/\r$/, "", line)
+    if (line ~ /^[ \t]*$/) { if (nrows) blank++; next }
+    $0 = line
+    if ($1 ~ /^[a-z]+$/) {
+        k = $1; v = line; sub(/^[ \t]*[a-z]+[ \t]*/, "", v); sub(/[ \t]+$/, "", v)
+        if (k != "name" && k != "door" && k != "projector") fail_("line " FNR ": " k " is not name, door or projector")
+        if (k == "projector" && v != "ceiling") fail_("line " FNR ": a projector on a table is a P among the seats; projector ceiling is the only other kind")
+        if (k == "door") {
+            split(v, dw, /[ \t]+/)
+            if (!(((dw[1] == "front" || dw[1] == "back") && (dw[2] == "left" || dw[2] == "middle" || dw[2] == "right")) || ((dw[1] == "left" || dw[1] == "right") && (dw[2] == "front" || dw[2] == "middle" || dw[2] == "back"))))
+                fail_("line " FNR ": a door is its wall and where on it, such as back middle or right front")
+        }
+        meta[k] = v; next
+    }
+    nrows++; gap[nrows] = blank; blank = 0; s = 0
+    for (i = 1; i <= NF; i++) {
+        t = $i
+        if (t == ".") s += 2
+        else if (t == ",") s += 1
+        else if (t == "P" || t ~ /^[0-9]+$/) {
+            ns++; sr[ns] = nrows; ss[ns] = s; s += 2
+            if (t == "P") { sn[ns] = "P"; hasp = 1 }
+            else {
+                t = t + 0
+                if (t < 1) fail_("line " FNR ": clients are numbered from 1")
+                if (t in at) fail_("line " FNR ": client " t " is in the room twice")
+                sn[ns] = t; at[t] = ns; order[++nc] = t
+            }
+        } else fail_("line " FNR ": " t " is not a client number, P, . or ,")
+    }
+    if (s > S) S = s
+    next
+}
+part == "data" {
+    split($0, f, "|")
+    if (f[1] == "c") { ST[f[2] + 0] = f[3]; VER[f[2] + 0] = f[5] }
+    else if (f[1] == "current") CUR = f[2]
+    next
+}
+END {
+    if (bad) exit 1
+    if (mode == "numbers") { for (i = 1; i <= nc; i++) print order[i]; exit }
+    if (mode == "name") { print meta["name"]; exit }
+    if (nc == 0) { print "ERR the room has no clients"; exit 1 }
+    proj = (meta["projector"] == "ceiling")
+    v = view
+    if (v == "auto") {
+        geom(0); w0 = W; h0 = H; geom(1); w1 = W; h1 = H
+        o0 = over(w0, fitw) * h0 + over(h0, fith) * w0; o1 = over(w1, fitw) * h1 + over(h1, fith) * w1
+        v = (o0 > 0 && o1 < o0) ? 1 : 0
+    }
+    v = v + 0; geom(v)
+    si = ((sel + 0) in at) ? at[sel + 0] : at[order[1]]
+    if (move != "") {
+        # along a row only within that row; across rows to the nearest, straight ahead first
+        along = (v == 0 || v == 2) ? (move == "left" || move == "right") : (move == "up" || move == "down")
+        cx = px[si] + 4; cy = py[si] + 1; best = 0; bs = 1e9
+        for (i = 1; i <= ns; i++) {
+            if (sn[i] == "P" || i == si || (along && sr[i] != sr[si])) continue
+            dx = (px[i] + 4 - cx) / 8; dy = (py[i] + 1 - cy) / 2
+            if (move == "up") { p = -dy; q = dx } else if (move == "down") { p = dy; q = dx }
+            else if (move == "left") { p = -dx; q = dy } else { p = dx; q = dy }
+            if (q < 0) q = -q
+            if (p <= 0.01) continue
+            if (p + 2 * q < bs) { bs = p + 2 * q; best = i }
+        }
+        if (best) si = best
+    }
+    walls(); screen_(v); door(v)
+    if (proj) put(pjy, pjx, "◇", grey)
+    for (i = 1; i <= ns; i++) { box(px[i], py[i]); cell(i, mark == 1 && i == si) }
+    print "SEL " sn[si] " VIEW " v " W " W " H " H " PROJ " ((proj || hasp) ? 1 : 0)
+    hmax = (clip && fith > 0 && H > fith) ? fith : H; wmax = (clip && fitw > 0 && W > fitw) ? fitw : W
+    for (y = 0; y < hmax; y++) {
+        out = ""; cur = ""
+        for (x = 0; x < wmax; x++) {
+            if ((y, x) in TX) { ch = TX[y, x]; c = TC[y, x] }
+            else if ((y, x) in HAS) { ch = corner(y, x); c = grey }
+            else { ch = " "; c = "" }
+            if (c != cur) { out = out ((c == "") ? off : c); cur = c }
+            out = out ch
+        }
+        if (cur != "") out = out off
+        print out eol
+    }
+}
+'
+
+# The clients' lines, as the server will give them (kubo:clients --lines) and as
+# --demo makes them up:
+#   current|<the newest client version>     demo|1 when made up
+#   c|<n>|<on, off, trouble or never>|<seconds since its check-in, -1 never>|<version>
+#    |<seconds up>|<address>|<board serial>|<card id>|<disk free %>|<degrees C>
+#    |<KUBO page answers 1 or 0>|<start page>|<what is wrong, when in trouble>
+# Modes: demo (from the room numbers), summary, needs, pane, details, json, client, do.
+CLIENTS_AWK='
+function rnd() { R = (R * 48271) % 2147483647; return R }
+function seed(s,   i, h) { h = 7; for (i = 1; i <= length(s); i++) h = (h * 31 + index(ABC, substr(s, i, 1))) % 2147483647; return h }
+function ago(s,   d) {
+    if (s == "" || s < 0) return "never"
+    if (s < 60) return int(s) " s ago"
+    if (s < 3600) return int(s / 60) " min ago"
+    if (s < 86400) return int(s / 3600) " h ago"
+    d = int(s / 86400); return d ((d == 1) ? " day ago" : " days ago")
+}
+function dur(s,   h, m) { h = int(s / 3600); m = int((s - h * 3600) / 60); return (h ? h " h " : "") m " min" }
+function known(v) { return v != "" && v >= 0 }
+function behind(n) { return VER[n] != "" && CURV != "" && VER[n] != CURV }
+function live(n) { return ST[n] == "on" || ST[n] == "trouble" }
+function glyph(n) {
+    if (ST[n] == "on") return green "●" off
+    if (ST[n] == "off") return grey "○" off
+    if (ST[n] == "trouble") return red "✕" off
+    return dim "◌" off
+}
+function state(n) {
+    if (ST[n] == "on") return "on, checked in " ago(SEEN[n])
+    if (ST[n] == "trouble") return "in trouble, " PROB[n] ", checked in " ago(SEEN[n])
+    if (ST[n] == "off") return "off, last seen " ago(SEEN[n])
+    return "never seen, nothing has checked in as " n " yet"
+}
+function version(n) {
+    if (VER[n] == "") return "not known yet"
+    return VER[n] (behind(n) ? ", an update to " CURV " waits" : ", the newest")
+}
+function num(v) { return known(v) ? v + 0 : "null" }
+function str(v) { return (v == "") ? "null" : esc(v) }
+function count(   i, n) { for (i = 1; i <= cnt; i++) { n = N[i]; C[ST[n]]++; if (behind(n)) B++ } }
+function summary(   s, p) {
+    count(); p = ""
+    if (C["on"]) p = p ", " C["on"] " on"
+    if (C["off"]) p = p ", " C["off"] " off"
+    if (C["trouble"]) p = p ", " C["trouble"] " in trouble"
+    if (C["never"]) p = p ", " C["never"] " never seen"
+    s = cnt ((cnt == 1) ? " client" : " clients") ((p == "") ? "" : ": " substr(p, 3))
+    if (B) s = s "; " B ((B == 1) ? " waits" : " wait") " for an update"
+    return s
+}
+function cjson(n) {
+    return "{\"number\":" n ",\"status\":" esc(ST[n]) ",\"seen_seconds_ago\":" num(SEEN[n]) \
+        ",\"version\":" str(VER[n]) ",\"update_waits\":" (behind(n) ? "true" : "false") \
+        ",\"up_seconds\":" num(UP[n]) ",\"address\":" str(IP[n]) ",\"board\":" str(BOARD[n]) ",\"card\":" str(CARD[n]) \
+        ",\"disk_free_percent\":" num(DISK[n]) ",\"temperature_c\":" num(TEMP[n]) \
+        ",\"kubo_page_answers\":" (known(KUBO[n]) ? ((KUBO[n] == 1) ? "true" : "false") : "null") \
+        ",\"start_page\":" str(START[n]) ",\"problem\":" str(PROB[n]) "}"
+}
+function head_(cmd) {
+    return "{\"school\":" esc(ENVIRON["K_SCHOOL"]) ",\"command\":\"" cmd "\",\"demo\":" (DEMO ? "true" : "false") \
+        ",\"room\":" esc(ENVIRON["K_ROOM"]) ",\"current_version\":" str(CURV)
+}
+BEGIN { ABC = "abcdefghijklmnopqrstuvwxyz0123456789-_." }
+mode == "demo" && NR == 1 { print "demo|1"; print "current|2026.12.10" }
+mode == "demo" {
+    n = $1 + 0
+    R = (seed(ENVIRON["K_SCHOOL"]) * 7 + n * 7919) % 2147483647 + 1; rnd(); rnd()
+    r = rnd() % 100
+    st = (r < 74) ? "on" : ((r < 86) ? "off" : ((r < 94) ? "trouble" : "never"))
+    ver = (st == "never") ? "" : ((rnd() % 100 < 22) ? "2026.07.10" : "2026.12.10")
+    seen = (st == "never") ? -1 : ((st == "off") ? 3600 * (1 + rnd() % 70) : (now + rnd()) % 30)
+    up = (st == "on" || st == "trouble") ? 60 * (20 + rnd() % 340) : -1
+    disk = 40 + rnd() % 40; temp = 44 + rnd() % 18; kubo = 1; prob = ""
+    if (st == "trouble") {
+        k = rnd() % 3
+        if (k == 0) { kubo = 0; prob = "the KUBO page does not load" }
+        else if (k == 1) { disk = 4; prob = "the disk is 96% full" }
+        else { temp = 83; prob = "it runs hot, 83 °C" }
+    }
+    board = sprintf("10000000%08x", rnd()); card = sprintf("%08x", rnd())
+    if (st == "never") { disk = -1; temp = -1; kubo = -1; board = ""; card = "" }
+    print "c|" n "|" st "|" seen "|" ver "|" up "|" ((st == "never") ? "" : "192.168.10." (100 + n)) "|" board "|" card \
+        "|" disk "|" temp "|" kubo "|" ((st == "never") ? "" : "http://kubo.local/") "|" prob
+    next
+}
+{
+    split($0, f, "|")
+    if (f[1] == "c") {
+        n = f[2] + 0; N[++cnt] = n; ST[n] = f[3]; SEEN[n] = f[4]; VER[n] = f[5]; UP[n] = f[6]; IP[n] = f[7]
+        BOARD[n] = f[8]; CARD[n] = f[9]; DISK[n] = f[10]; TEMP[n] = f[11]; KUBO[n] = f[12]; START[n] = f[13]; PROB[n] = f[14]
+    }
+    else if (f[1] == "current") CURV = f[2]
+    else if (f[1] == "demo") DEMO = 1
+    else if (f[1] == "r") PLACE[f[2] + 0] = 1
+}
+END {
+    if (mode == "demo") exit
+    for (n in PLACE) if (!(n in ST)) { N[++cnt] = n + 0; ST[n + 0] = "never"; SEEN[n + 0] = -1 }
+    for (i = 2; i <= cnt; i++) { t = N[i]; for (j = i - 1; j >= 1 && N[j] > t; j--) N[j + 1] = N[j]; N[j + 1] = t }
+    if (mode == "summary") { print summary(); exit }
+    if (mode == "needs") {
+        tr = ""; of = ""; nv = ""; up = ""
+        for (i = 1; i <= cnt; i++) {
+            n = N[i]
+            if (ST[n] == "trouble") tr = tr ", " n " (" PROB[n] ")"
+            else if (ST[n] == "off") of = of ", " n " (" ago(SEEN[n]) ")"
+            else if (ST[n] == "never") nv = nv ", " n
+            if (behind(n)) up = up ", " n
+        }
+        if (tr != "") print "In trouble: " substr(tr, 3)
+        if (of != "") print "Off: " substr(of, 3)
+        if (nv != "") print "Never seen: " substr(nv, 3)
+        if (up != "") print "An update to " CURV " waits: " substr(up, 3)
+        exit
+    }
+    n = sel + 0
+    if (mode == "pane") {
+        if (!(n in ST)) { print ""; print ""; exit }
+        print glyph(n) " " n "  " state(n)
+        l = "     " version(n)
+        if (live(n) && known(UP[n])) l = l "   up " dur(UP[n])
+        if (live(n) && known(DISK[n])) l = l "   disk " DISK[n] "% free"
+        if (live(n) && known(TEMP[n])) l = l "   " TEMP[n] " °C"
+        print grey l off
+        exit
+    }
+    if (mode == "details") {
+        printf "%-13s%s\n", "client " n, state(n)
+        printf "%-13s%s\n", "version", version(n)
+        if (known(UP[n])) printf "%-13s%s\n", "up", dur(UP[n])
+        w = live(n) ? "" : ", when last seen"
+        if (known(DISK[n])) printf "%-13s%s\n", "disk", DISK[n] "% free" w
+        if (known(TEMP[n])) printf "%-13s%s\n", "temperature", TEMP[n] " °C" w
+        if (known(KUBO[n])) printf "%-13s%s\n", "KUBO page", ((KUBO[n] == 1) ? "answers" : "does not load") w
+        if (START[n] != "") printf "%-13s%s\n", "start page", START[n]
+        if (BOARD[n] != "") printf "%-13s%s\n", "board", BOARD[n]
+        if (CARD[n] != "") printf "%-13s%s\n", "card", CARD[n]
+        if (IP[n] != "") printf "%-13s%s\n", "address", IP[n]
+        exit
+    }
+    if (mode == "json") {
+        count()
+        printf "%s,\"counts\":{\"clients\":%d,\"on\":%d,\"off\":%d,\"trouble\":%d,\"never\":%d,\"update_waits\":%d},\"clients\":[", \
+            head_("clients"), cnt, C["on"], C["off"], C["trouble"], C["never"], B
+        for (i = 1; i <= cnt; i++) printf "%s%s", ((i > 1) ? "," : ""), cjson(N[i])
+        printf "],\"exit\":0}\n"
+        exit
+    }
+    if (mode == "client") { printf "%s,\"client\":%s,\"exit\":0}\n", head_("client"), cjson(n); exit }
+    if (mode == "do") {
+        a = action; arg = ENVIRON["K_ARG"]; one = (target != "all")
+        keeps = (a == "update" || a == "homepage" || a == "browser-reset")
+        TITLE["update"] = "Update to " CURV; TITLE["homepage"] = "Start page " arg; TITLE["browser-reset"] = "Browser reset"
+        TITLE["restart"] = "Restart"; TITLE["shutdown"] = "Shut down"; TITLE["identify"] = "Show the number"; TITLE["message"] = "Message"
+        DOES["update"] = "installs the KUBO X client " CURV " and restarts its browser"
+        DOES["homepage"] = "opens " arg " whenever its browser starts"
+        DOES["browser-reset"] = "clears its browser (history, cookies, whoever is signed in to a site) and keeps its start page"
+        DOES["restart"] = "restarts, which takes about a minute"
+        DOES["shutdown"] = "shuts down, and comes back on only with its power button"
+        DOES["identify"] = "shows its number large on the screen and blinks its light, for 1 minute"
+        DOES["message"] = "shows this on its screen for 1 minute: " arg
+        for (i = 1; i <= cnt; i++) {
+            n = N[i]
+            if (one && n != target + 0) continue
+            if (a == "update" && ST[n] != "never" && !behind(n)) { same++; continue }
+            if (live(n)) { nw = nw " " n; cn++ }
+            else if (keeps) { lt = lt " " n; cl++ }
+            else { sk = sk " " n; cs++ }
+        }
+        if (cn + cl == 0) {
+            if (one && same) print "NONE Client " target " is on " CURV " already. Nothing to send."
+            else if (one) print "NONE Client " target " is not on now, so it would not get this. Nothing to send."
+            else if (a == "update") print "NONE Every client is on " CURV " already. Nothing to send."
+            else print "NONE No client is on now, so none would get this. Nothing to send."
+            exit
+        }
+        print "Q " (one ? "Send this to client " target "?" : "Send this to " (cn + cl) " clients?")
+        print TITLE[a] " at " ENVIRON["K_ROOM"] (one ? ", client " target : ", every client")
+        if (DEMO) print "Made-up clients (--demo), so nothing will be sent."
+        if (cn) print "  now, within 30 s: " substr(nw, 2) (one ? "" : " (" cn ")")
+        if (cl) print "  when " (one ? "it next checks" : "they next check") " in: " substr(lt, 2) (one ? "" : " (" cl ")")
+        if (cs) print "  left out, not on now: " substr(sk, 2) " (" cs ")"
+        if (same) print "  left out, on " CURV " already: " same
+        print (one ? "It " : "Each one ") DOES[a] "."
+        if (keeps) print "A task waits 7 days on the server for a client that is off, and reaches it when it next checks in."
+        else print "A client that is not on now does not get it: the task lapses after 2 minutes, so it never arrives the next morning."
+    }
+}
+'
+
+CLIENTS_SCRIPT='php artisan list --raw 2>/dev/null | grep -q "^kubo:clients " || { echo "this KUBO has no kubo:clients yet"; exit 5; }
+php artisan kubo:clients --lines'
+
+CLIENT_ACTS=("update" "homepage" "browser-reset" "restart" "shutdown" "identify" "message")
+CLIENT_ACT_LABELS=("update: the newest KUBO X client" "homepage: the page the browser opens" \
+    "browser reset: clear history, cookies and sign-ins" "restart" "shut down: off until its power button" \
+    "identify: its number on the screen, its light blinks" "message: a line on the screen for 1 minute")
+
+# Where kubo itself is, through a link such as ~/bin/kubo.
+kubo_dir() {
+    local f="$0" l
+    while [ -L "$f" ]; do
+        l="$(readlink "$f")"
+        case "$l" in /*) f="$l" ;; *) f="$(dirname "$f")/$l" ;; esac
+    done
+    cd "$(dirname "$f")" && pwd
+}
+
+room_file() {
+    local f
+    for f in "$HOME/.config/kubo/rooms/$1.room" "$(kubo_dir)/rooms/$1.room"; do
+        if [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi
+    done
+    return 1
+}
+
+room_names() {
+    local d f
+    for d in "$HOME/.config/kubo/rooms" "$(kubo_dir)/rooms"; do
+        for f in "$d"/*.room; do [ -f "$f" ] && basename "$f" .room; done
+    done | sort -u
+}
+
+clients_awk() { awk "$@" "$JSON_AWK$CLIENTS_AWK"; }
+
+# Colour for the map and the lines around it, or none.
+paint() {
+    if [ "$1" = 1 ]; then P_DIM="$C_DIM"; P_GREY="$C_GREY"; P_GREEN="$C_GREEN"; P_RED="$C_RED"; P_BLUE="$C_BLUE"; P_YEL="$C_YEL"; P_OFF="$C_OFF"
+    else P_DIM=""; P_GREY=""; P_GREEN=""; P_RED=""; P_BLUE=""; P_YEL=""; P_OFF=""; fi
+}
+P_DIM=""; P_GREY=""; P_GREEN=""; P_RED=""; P_BLUE=""; P_YEL=""; P_OFF=""
+
+# <view or auto> <selected> <move> <mark> <fit columns> <fit rows> <line end> <clip>
+room_map() {
+    printf '%s\n' "$CDATA" | awk -v mode=map -v view="$1" -v sel="$2" -v move="$3" -v mark="$4" \
+        -v fitw="$5" -v fith="$6" -v eol="$7" -v clip="${8:-0}" -v dim="$P_DIM" -v grey="$P_GREY" -v green="$P_GREEN" \
+        -v red="$P_RED" -v blue="$P_BLUE" -v yel="$P_YEL" -v off="$P_OFF" "$ROOM_AWK" part=room "$RFILE" part=data -
+}
+
+# The clients' lines, and r|<n> for every number in the room: a place no client
+# has checked in from yet counts as never seen.
+clients_lines() { printf '%s\n' "$CDATA"; printf '%s\n' "$CLIST" | sed 's/^/r|/'; }
+
+clients_say() {   # <mode> [<client>]: the clients' lines in words
+    clients_lines | K_SCHOOL="$SCHOOL" K_ROOM="$RNAME" clients_awk -v mode="$1" -v sel="${2:-}" \
+        -v dim="$P_DIM" -v grey="$P_GREY" -v green="$P_GREEN" -v red="$P_RED" -v off="$P_OFF"
+}
+
+in_clients() { case "$CNUMS" in *" $1 "*) return 0 ;; esac; return 1; }
+
+view_words() {
+    case "$1" in
+        1) echo "turned left, the screen on the left" ;;
+        2) echo "turned around, as seen from the screen" ;;
+        3) echo "turned right, the screen on the right" ;;
+        *) echo "seen from the back" ;;
+    esac
+}
+
+legend() {   # <1 when the room has a projector>
+    printf '%s● on  %s○ off  %s✕ in trouble  %s◌ never seen  %s↑ an update waits%s' \
+        "$P_GREEN" "$P_GREY" "$P_RED" "$P_DIM" "$P_BLUE" "$P_GREY"
+    [ "$1" != 1 ] || printf '  ◇ projector'
+    printf '%s\n' "$P_OFF"
+}
+
+# The room and its clients: RFILE, RNAME, CNUMS, then CDATA, made up or from the server.
+clients_open() {
+    local nums
+    case "$1" in ''|*[!A-Za-z0-9_.-]*) fail 2 "which school? (kubo list)" ;; esac
+    SCHOOL="$1"
+    RFILE="$(room_file "$1")" || fail 1 "no room file for $1. Draw its lab in rooms/$1.room next to kubo, or in ~/.config/kubo/rooms/$1.room; rooms/theswallow.room shows how."
+    nums="$(awk -v mode=numbers "$ROOM_AWK" part=room "$RFILE")"
+    case "$nums" in ERR*) fail 1 "$RFILE ${nums#ERR }" ;; esac
+    [ -n "$nums" ] || fail 1 "$RFILE has no clients."
+    CNUMS=" $(printf '%s' "$nums" | tr '\n' ' ') "
+    CLIST="$nums"
+    RNAME="$(awk -v mode=name "$ROOM_AWK" part=room "$RFILE")"; [ -n "$RNAME" ] || RNAME="$1"
+    clients_load
+}
+
+clients_load() {
+    local rc
+    if [ -n "$DEMO" ]; then
+        CDATA="$(printf '%s\n' "$CLIST" | K_SCHOOL="$SCHOOL" clients_awk -v mode=demo -v now="$(date +%s)")"
+        return 0
+    fi
+    [ -n "${TARGET:-}" ] || { lookup "$SCHOOL"; reach; }
+    CDATA="$(remote "$CLIENTS_SCRIPT")"; rc=$?
+    [ "$rc" != 5 ] || fail 1 "no client reports from $SCHOOL yet: its KUBO X clients do not check in with the server yet." "kubo clients $SCHOOL --demo"
+    [ "$rc" = 0 ] || fail 1 "$CDATA"
+}
+
+# kubo clients [<school> [do <action> [<address or text>]]]
+cmd_clients() {
+    [ -n "${1:-}" ] || { clients_all; return; }
+    case "${2:-}" in
+        "") ;;
+        do) [ -n "${3:-}" ] || fail 2 "usage: kubo clients <school> do <action> [<address or text>]" ;;
+        *) usage 2 ;;
+    esac
+    clients_open "$1"
+    if [ "${2:-}" = do ]; then clients_do all "$3" "${4:-}"; return; fi
+    if [ -z "$JSON" ] && [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then clients_screen; else clients_plain; fi
+}
+
+# kubo client <school> <number> [do <action> [<address or text>]]
+cmd_client() {
+    [ -n "${1:-}" ] && [ -n "${2:-}" ] || fail 2 "usage: kubo client <school> <number> [do <action> [<address or text>]]"
+    case "$2" in *[!0-9]*) fail 2 "a client is its number on the room map, such as kubo client $1 14" ;; esac
+    case "${3:-}" in
+        "") [ -z "${4:-}" ] || usage 2 ;;
+        do) [ -n "${4:-}" ] || fail 2 "usage: kubo client <school> <number> do <action> [<address or text>]" ;;
+        *) usage 2 ;;
+    esac
+    clients_open "$1"
+    in_clients "$2" || fail 1 "there is no client $2 in $RNAME." "kubo clients $1${DEMO:+ --demo}"
+    if [ "${3:-}" = do ]; then clients_do "$2" "$4" "${5:-}"; return; fi
+    if [ -n "$JSON" ]; then clients_say client "$2"; return; fi
+    say "$RNAME${DEMO:+, made-up clients (--demo)}"
+    clients_say details "$2"
+}
+
+# The map once, as text: for a pipe, an agent, or KUBO_PLAIN=1. In a terminal it
+# is turned to fit the window, unless --turn says how.
+clients_plain() {
+    local view=0 out first sel v w h proj size cols=0 rows=0
+    if [ -n "$JSON" ]; then clients_say json; return; fi
+    if [ -t 1 ]; then paint 1; else paint 0; fi
+    case "$TURN" in
+        left) view=1 ;; around) view=2 ;; right) view=3 ;;
+        *) if [ -t 1 ]; then
+               size="$(stty size </dev/tty 2>/dev/null)"
+               if [ -n "$size" ]; then view=auto; rows="${size% *}"; cols="${size#* }"; rows=$((rows - 8)); fi
+           fi ;;
+    esac
+    out="$(room_map "$view" "" "" 0 "$cols" "$rows" "")"
+    case "$out" in ERR*) fail 1 "$RFILE ${out#ERR }" ;; esac
+    first="${out%%$'\n'*}"
+    read -r _ sel _ v _ w _ h _ proj <<EOF
+$first
+EOF
+    printf '%s, %s\n' "$RNAME" "$(view_words "$v")"
+    clients_say summary
+    [ -z "$DEMO" ] || printf '%sMade-up clients (--demo), until the KUBO X clients check in.%s\n' "$P_GREY" "$P_OFF"
+    printf '\n%s\n' "${out#*$'\n'}"
+    legend "$proj"
+    out="$(clients_say needs)"
+    [ -z "$out" ] || printf '\n%s\n' "$out"
+}
+
+# One line per school: with --demo every room file, otherwise every school's server.
+clients_all() {
+    local name target rest state out rc sep="" missed=0
+    if [ -n "$DEMO" ]; then
+        [ -z "$JSON" ] || printf '{"command":"clients","demo":true,"schools":['
+        [ -n "$JSON" ] || head_ "Clients, made up (--demo)"
+        for name in $(room_names); do
+            out="$( (clients_open "$name" && clients_say summary) 2>&1)" || out="could not read: $(printf '%s' "$out" | tail -1)"
+            if [ -n "$JSON" ]; then printf '%s{"school":%s,"says":%s}' "$sep" "$(jstr "$name")" "$(jstr "$out")"; sep=,
+            else printf '  %-12s %s\n' "$name" "$out"; fi
+        done
+        [ -z "$JSON" ] || printf '],"exit":0}\n'
+        return 0
+    fi
+    need_schools
+    [ -z "$JSON" ] || printf '{"command":"clients","schools":['
+    [ -n "$JSON" ] || head_ "Clients"
+    while read -r name target rest; do
+        state="$(ping_one "$target")"
+        if [ "$state" = up ]; then out="$(lookup "$name"; remote "$CLIENTS_SCRIPT" 2>&1)"; rc=$?
+        else out="$(ping_words "$state")"; rc=4; fi
+        case "$rc" in
+            0) out="$(printf '%s\n' "$out" | clients_awk -v mode=summary)" ;;
+            5) out="no client reports yet" ;;
+            4) missed=$((missed + 1)) ;;
+            *) missed=$((missed + 1)); out="could not read: $(printf '%s' "$out" | tail -1)" ;;
+        esac
+        if [ -n "$JSON" ]; then
+            printf '%s{"school":%s,"ok":%s,"says":%s}' "$sep" "$(jstr "$name")" "$([ "$rc" = 0 ] && echo true || echo false)" "$(jstr "$out")"
+            sep=,
+        else
+            printf '  %-12s %s\n' "$name" "$out"
+        fi
+    done < <(schools)
+    [ -z "$JSON" ] || printf '],"exit":%d}\n' "$([ "$missed" = 0 ] && echo 0 || echo 4)"
+    [ "$missed" = 0 ] || exit 4
+}
+
+# An action for every client (all) or one: preview with a digest, a yes, then the
+# server keeps the task until each client fetches it at its next check-in. The
+# action list is fixed: kubo never sends a client a command line of its own.
+clients_do() {
+    local who="$1" act="$2" arg="${3:-}" out first
+    case "$act" in
+        update|browser-reset|restart|shutdown|identify) [ -z "$arg" ] || fail 2 "$act takes nothing after it." ;;
+        homepage)
+            case "$arg" in http://?*|https://?*) ;; *) fail 2 "homepage needs the address the browser opens, such as http://kubo.local/" ;; esac
+            case "$arg" in *[[:space:]]*) fail 2 "an address has no spaces." ;; esac ;;
+        message)
+            [ -n "$arg" ] || fail 2 "message needs its text, in quotes."
+            [ "${#arg}" -le 200 ] || fail 2 "a message is at most 200 characters." ;;
+        *) fail 2 "no action $act. The actions are update, homepage <address>, browser-reset, restart, shutdown, identify and message <text>." ;;
+    esac
+    out="$(clients_lines | K_ROOM="$RNAME" K_ARG="$arg" clients_awk -v mode=do -v action="$act" -v target="$who")"
+    first="${out%%$'\n'*}"
+    case "$first" in
+        NONE*) say "${first#NONE }"; result "${first#NONE }" '"changes":false,'; return 0 ;;
+    esac
+    PREVIEW="${out#*$'\n'}"
+    # The digest covers the task and whom it is for, not which clients happen to
+    # be on: in a lab that changes by the minute, and the server decides that
+    # again when each client checks in.
+    DIGEST="$(printf 'kubo-clients\n%s\n%s\n%s\n%s\n%s\n%s\n' "$SCHOOL" "$RNAME" "$who" "$act" "$arg" \
+        "$(printf '%s\n' "$CDATA" | awk -F'|' '$1 == "current" { print $2 }')" | sha256)"
+    say "$PREVIEW"
+    say "digest: $DIGEST"
+    go_ahead "$DIGEST" "${first#Q }"
+    [ -z "$DEMO" ] || fail 1 "nothing was sent: these clients are made up (--demo) until the KUBO X clients check in."
+    fail 1 "this server's KUBO cannot send tasks to its clients yet. Nothing was sent."
+}
+
+# --- the room, on a screen of its own: pick a client, act on it, turn the room ---------
+
+# One key, "tick" after about a second without one, or "resize".
+ckey() {
+    local size n=0
+    KEY=""
+    while :; do
+        KEY="$(dd bs=1 count=1 2>/dev/null </dev/tty)"
+        if [ "$KEY" = $'\033' ]; then KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"; fi
+        [ -n "$KEY" ] && return 0
+        size="$(stty size </dev/tty 2>/dev/null)"
+        if [ "$size" != "$CSIZE" ]; then KEY=resize; return 0; fi
+        n=$((n + 1)); [ "$n" -lt 20 ] || { KEY=tick; return 0; }
+        sleep 0.05
+    done
+}
+
+# <title> <options...>: PICK, or 1 when left with q.
+cpick() {
+    local title="$1" n i=0 k opt
+    shift; n=$#
+    while :; do
+        printf '\033[H%s◆%s  %s\033[K\n' "$C_BLUE" "$C_OFF" "$title"
+        k=0
+        for opt in "$@"; do
+            if [ "$k" -eq "$i" ]; then printf '%s│%s  %s› ●%s %s\033[K\n' "$C_DIM" "$C_OFF" "$C_YEL" "$C_OFF" "$opt"
+            else printf '%s│%s    %s○ %s%s\033[K\n' "$C_DIM" "$C_OFF" "$C_GREY" "$opt" "$C_OFF"; fi
+            k=$((k + 1))
+        done
+        printf '\033[J'
+        ckey
+        case "$KEY" in
+            $'\033[A'|$'\033OA'|k) i=$(( (i + n - 1) % n )) ;;
+            $'\033[B'|$'\033OB'|j) i=$(( (i + 1) % n )) ;;
+            q|$'\033') return 1 ;;
+            $'\r') PICK=$i; return 0 ;;
+        esac
+    done
+}
+
+raw() { stty -icanon -echo -icrnl min 0 time 0 </dev/tty; }
+
+# An action on the screen: what, then its text, then the same preview and yes as
+# on the command line.
+clients_act() {
+    local who="$1" act arg="" title
+    if [ "$who" = all ]; then title="What should every client in $RNAME do?"; else title="What should client $who do?"; fi
+    cpick "$title" "${CLIENT_ACT_LABELS[@]}" "nothing, back to the room" || return 0
+    [ "$PICK" -lt "${#CLIENT_ACTS[@]}" ] || return 0
+    act="${CLIENT_ACTS[$PICK]}"
+    printf '\033[H\033[J\033[?25h'
+    stty "$CSTTY" </dev/tty
+    case "$act" in
+        homepage) printf 'The address the browser opens: '; IFS= read -r arg </dev/tty ;;
+        message) printf 'The message, at most 200 characters: '; IFS= read -r arg </dev/tty ;;
+    esac
+    if [ "$who" = all ]; then title="kubo clients $SCHOOL"; else title="kubo client $SCHOOL $who"; fi
+    printf '%s◆%s  %s do %s%s%s\n' "$C_BLUE" "$C_OFF" "$title" "$act" "${arg:+ $(shq "$arg")}" "${DEMO:+ --demo}"
+    ( clients_do "$who" "$act" "$arg" ) </dev/tty || true
+    printf '\n%sA key goes back to the room.%s' "$C_GREY" "$C_OFF"
+    raw
+    while :; do ckey; case "$KEY" in tick|resize) ;; *) break ;; esac; done
+    printf '\033[?25l\033[H\033[J'
+}
+
+clients_leave() {
+    stty "$CSTTY" </dev/tty 2>/dev/null
+    printf '\033[?25h'
+    if [ "$CINMENU" -eq 1 ]; then
+        printf '\033[H\033[J'
+        printf '%s, %s\n' "$RNAME" "$(clients_say summary)" >&2
+    else
+        printf '\033[?1049l'
+        paint 1; TURN="${CTURN:-}"; clients_plain
+    fi
+}
+
+clients_screen() {
+    local view=auto sel="" move="" buf="" out first v w h proj rows cols ticks=0 pane
+    case "$TURN" in left) view=1 ;; around) view=2 ;; right) view=3 ;; esac
+    paint 1
+    CSTTY="$(stty -g </dev/tty)"; CINMENU="$SCREEN"; CTURN=""
+    trap clients_leave EXIT; trap 'exit 130' INT TERM
+    [ "$SCREEN" -eq 1 ] || printf '\033[?1049h'
+    printf '\033[?25l\033[H\033[J'
+    raw
+    while :; do
+        CSIZE="$(stty size </dev/tty 2>/dev/null)"; rows="${CSIZE% *}"; cols="${CSIZE#* }"
+        out="$(room_map "$view" "$sel" "$move" 1 "$cols" $((rows - 7)) $'\033[K' 1)"
+        move=""
+        first="${out%%$'\n'*}"
+        read -r _ sel _ v _ w _ h _ proj <<EOF
+$first
+EOF
+        case "$v" in 1) CTURN=left ;; 2) CTURN=around ;; 3) CTURN=right ;; *) CTURN="" ;; esac
+        pane="$(clients_say pane "$sel")"
+        printf '\033[H%s◆%s  %s  %s%s%s\033[K\n' "$C_BLUE" "$C_OFF" "$RNAME" "$C_GREY" "$(view_words "$v")" "$C_OFF"
+        printf '%s%s\033[K\n' "$(clients_say summary)" "${DEMO:+$C_GREY  made-up clients (--demo)$C_OFF}"
+        printf '%s\n' "${out#*$'\n'}"
+        printf '%s\033[K\n\033[K\n' "$(legend "$proj")"
+        printf '%s\033[K\n%s\033[K\n' "${pane%%$'\n'*}" "${pane#*$'\n'}"
+        printf '%sarrows or a number pick   enter acts on %s   A acts on all   l r turn   q back%s\033[K\033[J' \
+            "$C_GREY" "$sel" "$C_OFF"
+        ckey
+        case "$KEY" in
+            $'\033[A'|$'\033OA'|k) move=up ;;
+            $'\033[B'|$'\033OB'|j) move=down ;;
+            $'\033[C'|$'\033OC') move=right ;;
+            $'\033[D'|$'\033OD') move=left ;;
+            l) view=$(( (v + 1) % 4 )) ;;
+            r) view=$(( (v + 3) % 4 )) ;;
+            [0-9])
+                if [ -n "$buf" ] && in_clients "$buf$KEY"; then buf="$buf$KEY"; sel="$buf"
+                elif in_clients "$KEY"; then buf="$KEY"; sel="$KEY"
+                else buf="$KEY"; fi ;;
+            $'\r'|a) clients_act "$sel"; raw; clients_load ;;
+            A) clients_act all; raw; clients_load ;;
+            q|$'\033') return 0 ;;
+            tick)
+                buf=""; ticks=$((ticks + 1))
+                if [ -n "$DEMO" ] || [ $((ticks % 30)) -eq 0 ]; then clients_load; fi ;;
+        esac
+    done
+}
+
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 
 # Every command: its arguments, whether it changes something, and how it asks:
@@ -1737,6 +2508,8 @@ pupil|<school> <id or name> [move <class> or left or back]|true|digest|the class
 teachers|<school> <file>|true|digest|class teachers from a list, accounts where needed
 readiness|<school>|false|no|what the school still lacks
 usage|[<school> [<weeks>]]|false|no|how much a school uses KUBO, from when its records were saved: marks, registers, lesson plans, remarks and health records per week and per class (counts and class names only, no sign-ins); without a school, one line per school (exit 4 if one does not answer)
+clients|[<school> [do <action> [<address or text>]]]|true|digest|the computer lab as a map of its clients (each a KUBO X on a monitor, numbered by its place in the room) and how each is: on, off, in trouble or never seen, and whether an update waits; telemetry only, never who uses a client. With do, an action for every client (update, homepage <address>, browser-reset, restart, shutdown, identify, message <text>), with a digest; the server keeps it until each client checks in. Without a school, one line per school (exit 4 if one does not answer). --demo uses made-up clients until they check in; --turn left, right or around turns the map
+client|<school> <number> [do <action> [<address or text>]]|true|digest|one client: how it is, its version, uptime, disk, temperature, whether the KUBO page loads, its start page, board and card; with do, an action for this client alone
 open|<school> <key> <note>|true|no|write down something not known yet
 confirm|<school> <key>|true|no|a gap written down is settled
 support|<school>|true|digest|a KUBO Support account and a sign-in link, 15 minutes; one yes gives one link
@@ -1754,7 +2527,7 @@ cmd_commands() {
     printf '%s\n' "$CATALOG" | awk -F'|' "$JSON_AWK"'
         { c = c (NR > 1 ? "," : "") "{\"name\":" esc($1) ",\"args\":" esc($2) ",\"changes\":" $3 ",\"asks\":" esc($4) ",\"summary\":" esc($5) "}" }
         END { printf "[%s]", c }'
-    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt","--year <name>":"import, structure and reports: another school year, such as the new one after a rollover or the one before"}'
+    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt","--year <name>":"import, structure and reports: another school year, such as the new one after a rollover or the one before","--demo":"clients and client: made-up clients, until the KUBO X clients check in","--turn <left, right or around>":"clients: the room map turned a quarter left or right, or around"}'
     printf ',"exit_codes":{"0":"done or fine","1":"failed","2":"usage","3":"waits for a yes","4":"something needs a hand"}'
     printf ',"environment":{"KUBO_JSON":"1 for --json everywhere","KUBO_SCHOOLS":"the school list","KUBO_BACKUP_DIR":"where backups are copied","KUBO_TRIES":"tries to reach a server"}}\n'
 }
@@ -1771,6 +2544,9 @@ while [ $# -gt 0 ]; do
         --approval=*) APPROVAL="${1#--approval=}" ;;
         --year) [ $# -ge 2 ] || fail 2 "--year needs the name of a school year."; YEAR="$2"; shift ;;
         --year=*) YEAR="${1#--year=}" ;;
+        --demo) DEMO=1 ;;
+        --turn) [ $# -ge 2 ] || fail 2 "--turn needs left, right or around."; TURN="$2"; shift ;;
+        --turn=*) TURN="${1#--turn=}" ;;
         --) shift; while [ $# -gt 0 ]; do ARGS+=("$1"); shift; done; break ;;
         *) ARGS+=("$1") ;;
     esac
@@ -1781,6 +2557,9 @@ for a in "$@"; do CMDLINE="$CMDLINE $(shq "$a")"; done
 [ -z "$YEAR" ] || CMDLINE="$CMDLINE --year $(shq "$YEAR")"
 COMMAND="${1:-}"; [ "${1:-}" = support ] && [ "${3:-}" = done ] && COMMAND="support done"
 case "$COMMAND" in import|structure|reports) ;; *) [ -z "$YEAR" ] || fail 2 "--year is for import, structure and reports." ;; esac
+case "$COMMAND" in clients|client|"") ;; *) [ -z "$DEMO$TURN" ] || fail 2 "--demo and --turn are for clients and client." ;; esac
+case "$TURN" in ""|left|right|around) ;; *) fail 2 "--turn is left, right or around." ;; esac
+[ -z "$DEMO" ] || CMDLINE="$CMDLINE --demo"
 
 case "${1:-}" in
     status) cmd_status "${2:-}" ;;
@@ -1803,6 +2582,8 @@ case "${1:-}" in
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;
     usage)  [ -z "${4:-}" ] || usage 2; cmd_usage "${2:-}" "${3:-}" ;;
+    clients) [ -z "${6:-}" ] || usage 2; cmd_clients "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
+    client) [ -z "${7:-}" ] || usage 2; cmd_client "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" ;;
     open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
     confirm) cmd_confirm "${2:-}" "${3:-}" ;;
     support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
