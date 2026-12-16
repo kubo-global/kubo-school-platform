@@ -276,9 +276,23 @@ class TermResultController extends Controller
             'rows' => $this->rankedRows($offering, $exams, $subjects),
             'passMark' => $this->passMarkFor(),
             'failBelow' => $this->failBelow($exams),
-        ])->setPaper('a4', 'portrait');
+        ])->setPaper('a4', \App\Domain\Reporting\Services\ReportFiles::sheetOrientation($this->subjects($offering, $period['term'])->count()));
 
         return $pdf->download('Result sheet '.$offering->displayName().' '.$period['label'].'.pdf');
+    }
+
+    /**
+     * The whole term on one sheet (the term marks of the By term view, ranked),
+     * for schools that copy them into pre-printed report books.
+     */
+    public function termSheet(Request $request, Offering $offering, \App\Domain\Reporting\Services\ReportFiles $files)
+    {
+        $term = $this->requestedTerm($offering, $request);
+        abort_unless($term, 404);
+
+        [$pdf, $name] = $files->classTermSheet($offering, $term);
+
+        return $pdf->download($name);
     }
 
     /**

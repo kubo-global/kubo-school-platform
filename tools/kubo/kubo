@@ -22,9 +22,10 @@
 #                              preview, then apply only with --approval; someone at school keeps the key
 #   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
 #                              where each class's pupils go; with a file: preview (counts, never names), ask, apply
-#   kubo reports <school> [cards|books|blank-books <class>|all [<term>]]
-#                              how ready each class is for its term cards; with a class (or all), its term
-#                              cards or report books as PDF files, copied to ~/kubo-reports and removed from the server
+#   kubo reports <school> [cards|sheets|books|blank-books <class>|all [<term>]]
+#                              how ready each class is for its term cards; with a class (or all), its term cards,
+#                              term sheets (the term marks of a class on one page, to copy into pre-printed books)
+#                              or report books as PDF files, copied to ~/kubo-reports and removed from the server
 #   kubo curriculum <school> [<name>] the bundled curricula; with a name: preview the install in counts, ask, install
 #   kubo mapping <school> [<file> | <subject> [<grade>] | search <words>]
 #                              which Kolibri content teaches which skill: per subject as a file; with a file:
@@ -46,7 +47,7 @@
 # 4 needs a hand. Nothing is asked without a terminal: a change previews with a
 # digest and stops with exit 3; --apply <digest> carries out exactly that preview
 # and refuses if it changed since; --yes is for a person who has read it.
-# --year <name> points import and structure at another school year, such as the
+# --year <name> points import, structure and reports at another school year, such as the
 # new one a rollover made.
 # --approval <ref> keeps the approval (e.g. a Bextrust ask) on the server's receipt.
 #
@@ -786,7 +787,7 @@ cmd_mapping() {
 # changes nothing, so there is no preview to approve.
 
 cmd_reports() {
-    local what="${2:-}" class="${3:-}" term="${4:-}" all="" book="" blank="" stamp folder local_dir out
+    local what="${2:-}" class="${3:-}" term="${4:-}" all="" book="" blank="" sheet="" stamp folder local_dir out
     lookup "$1"
     reach
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:reports "' \
@@ -799,9 +800,10 @@ cmd_reports() {
     fi
     case "$what" in
         cards) ;;
+        sheets) sheet=1 ;;
         books) book=1 ;;
         blank-books) book=1; blank=1 ;;
-        *) fail 2 "usage: kubo reports <school> [cards|books|blank-books <class>|all [<term>]]" "kubo reports $SCHOOL" ;;
+        *) fail 2 "usage: kubo reports <school> [cards|sheets|books|blank-books <class>|all [<term>]]" "kubo reports $SCHOOL" ;;
     esac
     [ -n "$class" ] || fail 2 "usage: kubo reports <school> $what <class>|all" "kubo reports $SCHOOL"
     [ "$class" != all ] || { all=1; class=""; }
@@ -809,8 +811,8 @@ cmd_reports() {
 
     head_ "Reports on $SCHOOL  ($TARGET)"
     stamp="$(date +%Y-%m-%d-%H%M%S)"
-    out="$(remote 'php artisan kubo:reports ${2:+"$2"} ${3:+--all} ${4:+--term="$4"} ${5:+--book} ${6:+--blank} ${7:+--year="$7"} ${8:+--json} --out="$HOME/kubo-reports/$1"; rc=$?; [ $rc = 0 ] || rm -rf "$HOME/kubo-reports/$1"; exit $rc' \
-        "$stamp" "$class" "$all" "$term" "$book" "$blank" "$YEAR" "$JSON")" || fail 1 "$out"
+    out="$(remote 'php artisan kubo:reports ${2:+"$2"} ${3:+--all} ${4:+--term="$4"} ${5:+--book} ${6:+--blank} ${7:+--year="$7"} ${8:+--json} ${9:+--sheet} --out="$HOME/kubo-reports/$1"; rc=$?; [ $rc = 0 ] || rm -rf "$HOME/kubo-reports/$1"; exit $rc' \
+        "$stamp" "$class" "$all" "$term" "$book" "$blank" "$YEAR" "$JSON" "$sheet")" || fail 1 "$out"
     if [ -n "$JSON" ]; then
         folder="$(printf '%s' "$out" | sed -n 's/.*"folder":"\([^"]*\)".*/\1/p')"
     else
@@ -835,7 +837,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.16.0"
+KUBO_VERSION="0.17.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1625,7 +1627,7 @@ settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
 structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules, grade bands, assessment weights, staff statuses, the timetable of every class, expected teaching hours); with a file, the changes, with a receipt
-reports|<school> [cards or books or blank-books, then a class or all, then a term]|false|no|how ready each class is for its term cards; with a class or all, the term cards or report books as PDF files, copied to this machine and removed from the server (they hold pupil data)
+reports|<school> [cards or sheets or books or blank-books, then a class or all, then a term]|false|no|how ready each class is for its term cards; with a class or all, the term cards, term sheets (to copy into pre-printed books) or report books as PDF files, copied to this machine and removed from the server (they hold pupil data)
 curriculum|<school> [<name>]|true|digest|the bundled curricula and how far each is installed; with a name, the install as a dry run in counts, then the install, with a receipt
 mapping|<school> [<file> or <subject> [<grade>] or search <words>]|true|digest|which Kolibri exercises and videos teach which skill, per subject as a file; with a file, the changes, with a receipt; search finds Kolibri ids and reads only
 rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
@@ -1653,7 +1655,7 @@ cmd_commands() {
     printf '%s\n' "$CATALOG" | awk -F'|' "$JSON_AWK"'
         { c = c (NR > 1 ? "," : "") "{\"name\":" esc($1) ",\"args\":" esc($2) ",\"changes\":" $3 ",\"asks\":" esc($4) ",\"summary\":" esc($5) "}" }
         END { printf "[%s]", c }'
-    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt","--year <name>":"import and structure: another school year, such as the new one after a rollover"}'
+    printf ',"flags":{"--json":"one JSON answer on stdout (or KUBO_JSON=1)","--apply <digest>":"carry out exactly the preview with this digest; refused if it changed since","--yes":"a person who has read the preview says yes","--approval <ref>":"the approval this apply carries out, kept on the receipt","--year <name>":"import, structure and reports: another school year, such as the new one after a rollover or the one before"}'
     printf ',"exit_codes":{"0":"done or fine","1":"failed","2":"usage","3":"waits for a yes","4":"something needs a hand"}'
     printf ',"environment":{"KUBO_JSON":"1 for --json everywhere","KUBO_SCHOOLS":"the school list","KUBO_BACKUP_DIR":"where backups are copied","KUBO_TRIES":"tries to reach a server"}}\n'
 }
@@ -1679,7 +1681,7 @@ set -- ${ARGS[@]+"${ARGS[@]}"}
 for a in "$@"; do CMDLINE="$CMDLINE $(shq "$a")"; done
 [ -z "$YEAR" ] || CMDLINE="$CMDLINE --year $(shq "$YEAR")"
 COMMAND="${1:-}"; [ "${1:-}" = support ] && [ "${3:-}" = done ] && COMMAND="support done"
-case "$COMMAND" in import|structure) ;; *) [ -z "$YEAR" ] || fail 2 "--year is for import and structure." ;; esac
+case "$COMMAND" in import|structure|reports) ;; *) [ -z "$YEAR" ] || fail 2 "--year is for import, structure and reports." ;; esac
 
 case "${1:-}" in
     status) cmd_status "${2:-}" ;;
