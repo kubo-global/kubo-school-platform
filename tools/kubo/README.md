@@ -21,6 +21,9 @@ kubo import <school> <file> "Grade 1" A   one list into one class
 kubo teachers <school> <file>     class teachers from a list (see examples/teachers.csv)
 kubo readiness <school>    what the school still lacks before KUBO can do its work there
 kubo usage [<school> [<weeks>]]   how much a school uses KUBO, the last 4 weeks (counts only)
+kubo clients [<school>]    the computer lab as a map, every client on, off or in trouble (--demo for now)
+kubo clients <school> do <action>   update, homepage, browser-reset, restart, shutdown, identify, message
+kubo client <school> <n>   one client, all it reports
 kubo open <school> <key> <note>   write down something not known yet
 kubo confirm <school> <key>       it is settled
 kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
@@ -188,6 +191,39 @@ A grade whose marks are kept outside KUBO (see *The shape of a running school*) 
 
 It reads when records were saved, and changes nothing. KUBO does not record sign-ins, and a mark does not say who entered it, so this is what the school entered and not who visited. It shows counts and class names, never a pupil.
 
+## The computer lab, client by client
+
+Every computer in a school's lab is a client: a KUBO X, the Raspberry Pi on the back of a monitor. Each one checks in with the school's server every 30 seconds and says how it is: on, the version of its software, how long it has been up, its disk and temperature, whether the KUBO page loads, its start page, its board and card. That is all it says. It never says who uses it or what is on its screen.
+
+`kubo clients <school>` draws the lab with every client in its place and how it is: ● on, ○ off (with when it was last seen), ✕ in trouble (the KUBO page does not load, a full disk, too hot), ◌ never seen, and ↑ when an update waits. In a terminal it opens on a screen of its own: the arrow keys, or a client's number typed, pick a client and show what it last reported; enter acts on that client and `A` on every client; `l` and `r` turn the room a quarter left or right; `q` goes back. The room starts turned whichever way fits the window. Leaving prints the map as it was into the terminal. Without a terminal, `--turn left`, `right` or `around` turns the printed map. `kubo clients` without a school gives one line per school. It is also in the menu, as "clients".
+
+`kubo client <school> <number>` shows everything one client reported.
+
+A client's number belongs to its place in the room, not to its hardware: a Pi swapped for another, or a card moved to another Pi, keeps the number of the place. Numbers run from the front, left to right, as seen from the back of the room.
+
+### Acting on the clients
+
+`kubo clients <school> do <action>` acts on every client, `kubo client <school> <number> do <action>` on one. The actions are a fixed list; kubo never sends a client a command line of its own.
+
+- `update`: install the newest KUBO X client software and restart the browser.
+- `homepage <address>`: the page the browser opens whenever it starts.
+- `browser-reset`: clear the browser (history, cookies, whoever is signed in to a site), keeping the start page.
+- `restart`, `shutdown` (it comes back on only with its power button).
+- `identify`: the client shows its number large on its screen and blinks its light, for a minute, to find it in the room.
+- `message "<text>"`: a line on the screen for a minute, at most 200 characters.
+
+Each action previews first: which clients get it now and which when they next check in, with a digest, and waits for a yes (see *For agents*). The server keeps the task and each client fetches it at its next check-in, so nothing reaches into a client from outside. `update`, `homepage` and `browser-reset` wait up to 7 days for a client that is off. The others reach only the clients that are on: they lapse after 2 minutes, so a restart or a message never arrives the next morning. The digest covers the task and whom it is for, not which clients happen to be on at that moment.
+
+### The room files
+
+kubo draws each lab from a room file: `rooms/<school>.room` next to kubo, or `~/.config/kubo/rooms/<school>.room`, which comes first. The labs of Albreda, Bakoteh and The Swallow are in `rooms/`, and `rooms/theswallow.room` explains the format. A room is drawn as seen from the back, one line per row of tables, the front row first: a client's number per seat, `P` for a projector standing on a table, `.` for a seat's width of floor and `,` for half of one. A blank line is a walkway; lines without one between them are tables standing against each other. `name`, `door` (its wall and where on it, such as `back middle`) and `projector ceiling` complete it. A line kubo cannot read is named with its number.
+
+### Until the clients check in
+
+The KUBO X clients do not check in yet. Until they do, `kubo clients <school>` says so, and `--demo` shows every screen and every action with made-up clients: the same map, details and previews, and an apply that sends nothing and says so. `kubo --demo` opens the menu with them.
+
+The server side is the next step: KUBO keeping each client's last check-in and answering `kubo:clients --lines`, one line per client in the format at the top of the clients section of `kubo`, and a task list the clients fetch from. kubo already reads that, so nothing changes here when it comes.
+
 ## Signing in to a school as KUBO Support
 
 `kubo support <school>` makes a hidden "KUBO Support" account on the server, if there is none, and prints a sign-in link for it that works for 15 minutes. The server signs the link with its own key; the web address in front is the school's from your list, so the link opens from your computer over Ziti. Open it as it is printed: a link with anything changed after the address is refused. The account is admin on that school and does not show on the sign-in list.
@@ -218,6 +254,7 @@ kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <as
 
 - Every command that changes something goes by a digest: `set`, `setup`, `import`, `teachers`, `support` and `deploy`. For `import`, the digest covers every class list together. For `support`, one yes gives one link: after it, the next preview has another digest. For `deploy`, it covers the commit the server is on, the commit to deploy and the local changes deploy.sh would discard. deploy.sh then puts exactly that commit live, even if someone merged in between.
 - `status` and `backups` answer with their lines, and `settings`, `readiness` and `usage` with their fields.
+- `clients <school>` answers with `counts` (clients, on, off, trouble, never, update_waits) and every client with its fields; `client <school> <n>` with one. `demo` is true when they are made up. `clients <school> do <action>` goes by a digest like any change.
 - `ssh` and the menu are for a person only.
 - The answer to `setup` holds the first account's password, once, as a person would see it. `import` previews counts and line numbers, never a pupil's name.
 - The ssh login is yours, with your own key. If the key asks for a touch or a passphrase, an agent cannot give it: run one `kubo status <school>` yourself first. The login stays open for 10 minutes.
