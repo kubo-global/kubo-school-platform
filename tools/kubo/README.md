@@ -20,6 +20,7 @@ kubo import <school> <folder>     every "Grade 1A (...).csv" in the folder into 
 kubo import <school> <file> "Grade 1" A   one list into one class
 kubo teachers <school> <file>     class teachers from a list (see examples/teachers.csv)
 kubo readiness <school>    what the school still lacks before KUBO can do its work there
+kubo usage [<school> [<weeks>]]   how much a school uses KUBO, the last 4 weeks (counts only)
 kubo open <school> <key> <note>   write down something not known yet
 kubo confirm <school> <key>       it is settled
 kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
@@ -176,6 +177,14 @@ Change the file and run `kubo mapping <school> maths-1.json`. The preview lists 
 
 A school file can say what was not known when it was written, in `"unknown"` (see `examples/school.json`). Those stay on the list until `kubo confirm <school> <key>`. For a school that is already set up, `kubo open <school> <key> "what is not known"` writes one down.
 
+## How much a school uses KUBO
+
+`kubo usage <school>` shows, week by week for the last 4 weeks, how many marks were entered, marked absent or changed, how many assessments were made, how many registers taken (one class on one day), and how many lesson plans, remarks and health records were written. Under it comes a line per class: pupils, marks and registers in those weeks with the day of the last one, lesson plans, and the marks still empty in the current term. Classes with nothing in those weeks are named at the end. `kubo usage <school> 8` looks 8 weeks back.
+
+`kubo usage` without a school gives one line per school: marks and registers this week and over the 4 weeks, and the day of the last entry. A school that does not answer is said so, and kubo ends with exit 4.
+
+It reads when records were saved, and changes nothing. KUBO does not record sign-ins, and a mark does not say who entered it, so this is what the school entered and not who visited. It shows counts and class names, never a pupil.
+
 ## Signing in to a school as KUBO Support
 
 `kubo support <school>` makes a hidden "KUBO Support" account on the server, if there is none, and prints a sign-in link for it that works for 15 minutes. The server signs the link with its own key; the web address in front is the school's from your list, so the link opens from your computer over Ziti. Open it as it is printed: a link with anything changed after the address is refused. The account is admin on that school and does not show on the sign-in list.
@@ -205,7 +214,7 @@ kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <as
 ```
 
 - Every command that changes something goes by a digest: `set`, `setup`, `import`, `teachers`, `support` and `deploy`. For `import`, the digest covers every class list together. For `support`, one yes gives one link: after it, the next preview has another digest. For `deploy`, it covers the commit the server is on, the commit to deploy and the local changes deploy.sh would discard. deploy.sh then puts exactly that commit live, even if someone merged in between.
-- `status` and `backups` answer with their lines, and `settings` and `readiness` with their fields.
+- `status` and `backups` answer with their lines, and `settings`, `readiness` and `usage` with their fields.
 - `ssh` and the menu are for a person only.
 - The answer to `setup` holds the first account's password, once, as a person would see it. `import` previews counts and line numbers, never a pupil's name.
 - The ssh login is yours, with your own key. If the key asks for a touch or a passphrase, an agent cannot give it: run one `kubo status <school>` yourself first. The login stays open for 10 minutes.
