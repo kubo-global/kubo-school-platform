@@ -100,12 +100,18 @@ class ReportsCommand extends Command
                 $path = $folder.'/'.str_replace(['/', '\\'], '-', ($book || $sheet ? '' : "{$term->name} - ").$name);
                 file_put_contents($path, $pdf->output());
                 chmod($path, 0600);
-                $written[] = ['class' => $offering->displayName(), 'file' => $path, 'pupils' => $count] + ($blank ? [] : $this->ready($offering, $term, $readiness, $files));
+                $entry = ['class' => $offering->displayName(), 'file' => $path, 'pupils' => $count];
+                if (! $book) {
+                    // Cards and sheets leave out a pupil with no marks for the term: say how many.
+                    $entry['left_off'] = max(0, $this->pupils($offering) - $count);
+                }
+                $written[] = $entry + ($blank ? [] : $this->ready($offering, $term, $readiness, $files, ! $sheet));
             }
 
             if ($this->option('json')) {
                 return $this->json(['year' => $year->name, 'term' => $book ? null : $term->name, 'kind' => $blank ? 'blank report books' : ($book ? 'report books' : ($sheet ? 'term sheets' : 'term cards')), 'folder' => $folder, 'files' => $written]);
             }
+            $this->line($book ? "{$year->name}:" : "{$year->name}, {$term->name}:");
             foreach ($written as $w) {
                 $this->line(sprintf('%s  (%d pupils)', $w['file'], $w['pupils']));
                 if (! $blank && ($words = $this->words($w)) !== 'ready') {
@@ -167,7 +173,7 @@ class ReportsCommand extends Command
     }
 
     /** How ready a class is for its cards, in counts: never which pupils. */
-    private function ready(Offering $offering, ?Term $term, ReportReadiness $readiness, ReportFiles $files): array
+    private function ready(Offering $offering, ?Term $term, ReportReadiness $readiness, ReportFiles $files, bool $remarks = true): array
     {
         if (! $term) {
             return [];
@@ -178,7 +184,8 @@ class ReportsCommand extends Command
             'empty_cells' => $readiness->emptyCells($offering, $term)->sum(fn ($a) => count($a['user_ids'])),
             'duplicate_assessments' => $readiness->duplicateAssessments($offering, $term, $school)->count(),
         ];
-        if ($files->cardsCarryRemarks()) {
+        // A sheet prints no remarks, so missing ones do not keep it from being ready.
+        if ($remarks && $files->cardsCarryRemarks()) {
             $enrollments = $offering->enrollments()->whereHas('student', fn ($q) => $q->where('archived', false))->pluck('id');
             $typed = ReportRemark::where('term_id', $term->id)->whereIn('enrollment_id', $enrollments)
                 ->where(fn ($q) => $q->whereNotNull('conduct')->orWhereNotNull('general_remarks'))->count();
@@ -195,6 +202,7 @@ class ReportsCommand extends Command
             ($r['empty_cells'] ?? 0) ? "{$r['empty_cells']} empty ".($r['empty_cells'] === 1 ? 'mark' : 'marks') : null,
             ($r['duplicate_assessments'] ?? 0) ? "{$r['duplicate_assessments']} ".($r['duplicate_assessments'] === 1 ? 'subject' : 'subjects').' with an extra assessment' : null,
             ($r['remarks_missing'] ?? 0) ? "{$r['remarks_missing']} ".($r['remarks_missing'] === 1 ? 'pupil' : 'pupils').' without remarks' : null,
+            ($r['left_off'] ?? 0) ? "{$r['left_off']} ".($r['left_off'] === 1 ? 'pupil' : 'pupils').' left off, with no marks for the term' : null,
         ]);
 
         return $parts ? implode(', ', $parts) : 'ready';
