@@ -887,7 +887,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.20.0"
+KUBO_VERSION="0.20.1"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1283,7 +1283,11 @@ run() {
         # the room has a screen of its own; an error, and what it showed, land in the answer
         RUNS=$((RUNS + 1)); ANSWER="$LOG/$(printf '%03d' "$RUNS")"
         printf '%s\n' "$title" >"$ANSWER"
+        # Every frame of the turn, before the room's subshell: a frame it read
+        # from the pipe would be gone for the menu, and the menu's count off.
+        frame $((INTRO + LOOP - 1))
         ( cmd_clients "$school" ) 2>>"$ANSWER" || true
+        if [ -f "$LOG/tick" ]; then TICK="$(cat "$LOG/tick")"; rm -f "$LOG/tick"; fi
         printf '\033[?25l'
         return 0
     fi
@@ -2052,6 +2056,7 @@ END {
     if (mode == "pane") {
         if (!(n in ST)) { print ""; print ""; exit }
         print glyph(n) " " n "  " state(n)
+        if (ST[n] == "never") { print grey "     shows up here once it checks in" off; exit }
         l = "     " version(n)
         if (live(n) && known(UP[n])) l = l "   up " dur(UP[n])
         if (live(n) && known(DISK[n])) l = l "   disk " DISK[n] "% free"
@@ -2357,7 +2362,8 @@ clients_do() {
 
 # --- the room, on a screen of its own: pick a client, act on it, turn the room ---------
 
-# One key, "tick" after about a second without one, or "resize".
+# One key, "tick" after about a second without one, or "resize". Opened from the
+# menu, the banner turns above the room while it waits.
 ckey() {
     local size n=0
     KEY=""
@@ -2368,6 +2374,7 @@ ckey() {
         size="$(stty size </dev/tty 2>/dev/null)"
         if [ "$size" != "$CSIZE" ]; then KEY=resize; return 0; fi
         n=$((n + 1)); [ "$n" -lt 20 ] || { KEY=tick; return 0; }
+        spin
         sleep 0.05
     done
 }
@@ -2377,7 +2384,7 @@ cpick() {
     local title="$1" n i=0 k opt
     shift; n=$#
     while :; do
-        printf '\033[H%s◆%s  %s\033[K\n' "$C_BLUE" "$C_OFF" "$title"
+        printf '\033[%d;1H%s◆%s  %s\033[K\n' "$CTOP" "$C_BLUE" "$C_OFF" "$title"
         k=0
         for opt in "$@"; do
             if [ "$k" -eq "$i" ]; then printf '%s│%s  %s› ●%s %s\033[K\n' "$C_DIM" "$C_OFF" "$C_YEL" "$C_OFF" "$opt"
@@ -2405,7 +2412,9 @@ clients_act() {
     cpick "$title" "${CLIENT_ACT_LABELS[@]}" "nothing, back to the room" || return 0
     [ "$PICK" -lt "${#CLIENT_ACTS[@]}" ] || return 0
     act="${CLIENT_ACTS[$PICK]}"
-    printf '\033[H\033[J\033[?25h'
+    printf '\033[%d;1H\033[J\033[?25h' "$CTOP"
+    # under the banner, the preview scrolls in the rows below it only
+    [ "$CTOP" -le 2 ] || printf '\033[%d;%dr\033[%d;1H' "$CTOP" "${CSIZE% *}" "$CTOP"
     stty "$CSTTY" </dev/tty
     case "$act" in
         homepage) printf 'The address the browser opens: '; IFS= read -r arg </dev/tty ;;
@@ -2413,8 +2422,10 @@ clients_act() {
     esac
     if [ "$who" = all ]; then title="kubo clients $SCHOOL"; else title="kubo client $SCHOOL $who"; fi
     printf '%s◆%s  %s do %s%s%s\n' "$C_BLUE" "$C_OFF" "$title" "$act" "${arg:+ $(shq "$arg")}" "${DEMO:+ --demo}"
-    ( clients_do "$who" "$act" "$arg" ) </dev/tty || true
+    # its error on this screen too: from the menu, the room's own errors go to the answer
+    ( clients_do "$who" "$act" "$arg" ) </dev/tty 2>&1 || true
     printf '\n%sA key goes back to the room.%s' "$C_GREY" "$C_OFF"
+    [ "$CTOP" -le 2 ] || printf '\033[r'
     raw
     while :; do ckey; case "$KEY" in tick|resize) ;; *) break ;; esac; done
     printf '\033[?25l\033[H\033[J'
@@ -2424,8 +2435,10 @@ clients_leave() {
     stty "$CSTTY" </dev/tty 2>/dev/null
     printf '\033[?25h'
     if [ "$CINMENU" -eq 1 ]; then
-        printf '\033[H\033[J'
+        printf '\033[r\033[H\033[J'
         printf '%s, %s\n' "$RNAME" "$(clients_say summary)" >&2
+        # the menu's banner turns on from where the room left it
+        [ -z "$LOG" ] || printf '%s\n' "$TICK" >"$LOG/tick"
     else
         printf '\033[?1049l'
         paint 1; TURN="${CTURN:-}"; clients_plain
@@ -2433,25 +2446,45 @@ clients_leave() {
 }
 
 clients_screen() {
-    local view=auto sel="" move="" buf="" out first v w h proj rows cols ticks=0 pane
+    local view=auto sel="" move="" buf="" out first v w h proj rows cols ticks=0 pane top
     case "$TURN" in left) view=1 ;; around) view=2 ;; right) view=3 ;; esac
     paint 1
-    CSTTY="$(stty -g </dev/tty)"; CINMENU="$SCREEN"; CTURN=""
+    CSTTY="$(stty -g </dev/tty)"; CINMENU="$SCREEN"; CTURN=""; CTOP=0
     trap clients_leave EXIT; trap 'exit 130' INT TERM
     [ "$SCREEN" -eq 1 ] || printf '\033[?1049h'
     printf '\033[?25l\033[H\033[J'
     raw
     while :; do
         CSIZE="$(stty size </dev/tty 2>/dev/null)"; rows="${CSIZE% *}"; cols="${CSIZE#* }"
-        out="$(room_map "$view" "$sel" "$move" 1 "$cols" $((rows - 7)) $'\033[K' 1)"
+        # Opened from the menu, the room keeps the menu's head: the banner when the
+        # room fits under it (turned, if that makes it fit), else its folded line.
+        top=1; SPIN=0
+        if [ "$CINMENU" -eq 1 ]; then
+            top=2
+            out="$(room_map "$view" "$sel" "$move" 1 "$cols" $((rows - 23)) $'\033[K' 1)"
+            read -r _ _ _ _ _ _ _ h _ <<EOF
+${out%%$'\n'*}
+EOF
+            [ "$h" -gt $((rows - 23)) ] || top=17
+        fi
+        [ "$top" -eq 17 ] || out="$(room_map "$view" "$sel" "$move" 1 "$cols" $((rows - top - 6)) $'\033[K' 1)"
         move=""
+        if [ "$top" != "$CTOP" ]; then printf '\033[H\033[J'; CTOP="$top"; fi
+        if [ "$top" -eq 17 ]; then
+            frame $((INTRO + TICK)); SPIN=1
+            printf '\033[H%s╭%s\033[K\n%s%s│%s\033[K\n' "$C_DIM" "$C_OFF" "$FRAME" "$C_DIM" "$C_OFF"
+        elif [ "$top" -eq 2 ]; then
+            printf '\033[H%s\033[K\n' "$(folded)"
+        else
+            printf '\033[H'
+        fi
         first="${out%%$'\n'*}"
         read -r _ sel _ v _ w _ h _ proj <<EOF
 $first
 EOF
         case "$v" in 1) CTURN=left ;; 2) CTURN=around ;; 3) CTURN=right ;; *) CTURN="" ;; esac
         pane="$(clients_say pane "$sel")"
-        printf '\033[H%s◆%s  %s  %s%s%s\033[K\n' "$C_BLUE" "$C_OFF" "$RNAME" "$C_GREY" "$(view_words "$v")" "$C_OFF"
+        printf '%s◆%s  %s  %s%s%s\033[K\n' "$C_BLUE" "$C_OFF" "$RNAME" "$C_GREY" "$(view_words "$v")" "$C_OFF"
         printf '%s%s\033[K\n' "$(clients_say summary)" "${DEMO:+$C_GREY  made-up clients (--demo)$C_OFF}"
         printf '%s\n' "${out#*$'\n'}"
         printf '%s\033[K\n\033[K\n' "$(legend "$proj")"
