@@ -83,6 +83,7 @@ A school file can name both, by file name, next to it:
 - A class is renamed with `"was"`: `{"grade": "Grade 1", "name": "Blue", "was": "A"}` keeps its pupils.
 - Teachers are named "First Last". When two staff share a name, the export writes "First Last #12", and the file must too. An archived teacher who is still on a class is always written with the id. A teacher needs an account first (`kubo teachers` or `kubo staff`).
 - Terms change their dates and locks here. Which terms there are is the rollover's work (`kubo rollover`).
+- Each grade in `"grades"` has a colour, `"pupil_login"` (pupils of that grade sign in themselves) and `"marks"`: `false` for a grade whose marks are kept outside KUBO, often nursery. Readiness then asks no subjects of its classes, `kubo usage` names it apart from the classes that went quiet, and term cards, sheets and books for `all` leave it out (blank books keep it). The same switch is Marks in KUBO under Settings, Grades.
 - `"grade_bands"` is the grade key on the reports: each band a label, a min and max score, a remark, and `"grades": null` for every grade or `[1, 3]` for grades 1 to 3 only. Bands a mark could fall into twice are refused, as are grade ranges that overlap. The NAT's pass marks are not part of it.
 - `"assessment_types"` sets each type's weight, as a whole percentage, and its highest mark (`null` for none). The weights must add up to 100, because every term total is made from them. Which types there are does not change here.
 - `"staff_statuses"` are the statuses of the staff list, with a description. A status is renamed with `"was"`, and the staff on it keep it. Removing a status takes it off the staff who have it, and the preview says how many.
@@ -182,6 +183,8 @@ A school file can say what was not known when it was written, in `"unknown"` (se
 `kubo usage <school>` shows, week by week for the last 4 weeks, how many marks were entered, marked absent or changed, how many assessments were made, how many registers taken (one class on one day), and how many lesson plans, remarks and health records were written. Under it comes a line per class: pupils, marks and registers in those weeks with the day of the last one, lesson plans, and the marks still empty in the current term. Classes with nothing in those weeks are named at the end. `kubo usage <school> 8` looks 8 weeks back.
 
 `kubo usage` without a school gives one line per school: marks and registers this week and over the 4 weeks, and the day of the last entry. A school that does not answer is said so, and kubo ends with exit 4.
+
+A grade whose marks are kept outside KUBO (see *The shape of a running school*) shows `-` for marks and is named on its own line, not among the quiet classes.
 
 It reads when records were saved, and changes nothing. KUBO does not record sign-ins, and a mark does not say who entered it, so this is what the school entered and not who visited. It shows counts and class names, never a pupil.
 

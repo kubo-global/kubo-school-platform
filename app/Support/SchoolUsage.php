@@ -45,7 +45,7 @@ class SchoolUsage
     /**
      * @return array{school: ?string, year: ?string, term: ?string, from: string, to: string,
      *               weeks: list<array<string, mixed>>, classes: list<array<string, mixed>>,
-     *               quiet: list<string>, last_entry: ?string}
+     *               quiet: list<string>, marks_outside: list<string>, last_entry: ?string}
      */
     public function measure(int $weeks = 4, ?Carbon $now = null): array
     {
@@ -127,15 +127,18 @@ class SchoolUsage
         $school = School::first();
 
         $rows = $classes->map(function (Offering $o) use ($perClass, $lastMark, $lastRegister, $term) {
+            $marks = $o->grade?->marks_in_kubo !== false;
+
             return [
                 'class' => $o->displayName(),
+                'marks_in_kubo' => $marks,
                 'pupils' => $o->enrollments()->whereHas('student', fn ($q) => $q->where('archived', false))->count(),
                 'marks' => $perClass[$o->id]['marks'],
                 'last_mark' => $this->day($lastMark[$o->id] ?? null),
                 'registers' => $perClass[$o->id]['registers'],
                 'last_register' => $this->day($lastRegister[$o->id] ?? null),
                 'lesson_plans' => $perClass[$o->id]['lesson_plans'],
-                'empty_marks' => $term ? $this->readiness->emptyCells($o, $term)->sum(fn ($a) => count($a['user_ids'])) : null,
+                'empty_marks' => $term && $marks ? $this->readiness->emptyCells($o, $term)->sum(fn ($a) => count($a['user_ids'])) : null,
             ];
         })->values();
 
@@ -154,7 +157,9 @@ class SchoolUsage
             'to' => $now->toDateString(),
             'weeks' => collect($table)->map(fn ($counts, $start) => ['from' => $start] + $counts)->values()->all(),
             'classes' => $rows->all(),
-            'quiet' => $rows->filter(fn ($r) => $r['marks'] + $r['registers'] + $r['lesson_plans'] === 0)->pluck('class')->values()->all(),
+            // A grade graded outside KUBO is named apart, not as a class gone quiet.
+            'quiet' => $rows->filter(fn ($r) => $r['marks_in_kubo'] && $r['marks'] + $r['registers'] + $r['lesson_plans'] === 0)->pluck('class')->values()->all(),
+            'marks_outside' => $rows->reject(fn ($r) => $r['marks_in_kubo'])->pluck('class')->values()->all(),
             'last_entry' => $last?->toDateString(),
         ];
     }

@@ -114,7 +114,7 @@ class SchoolStructure
 
         return [
             'year' => $this->year->name,
-            'grades' => Grade::orderBy('id')->get()->map(fn ($g) => ['name' => $g->name, 'color' => $g->color, 'pupil_login' => (bool) $g->student_login_enabled])->all(),
+            'grades' => Grade::orderBy('id')->get()->map(fn ($g) => ['name' => $g->name, 'color' => $g->color, 'pupil_login' => (bool) $g->student_login_enabled, 'marks' => $g->marks_in_kubo !== false])->all(),
             'subjects' => Subject::orderBy('name')->get()->map(fn ($s) => ['name' => $s->name, 'counts' => (bool) ($s->getAttributes()['counts_toward_total'] ?? true)])->all(),
             'classes' => $classes,
             'terms' => $this->terms()->map(fn ($t) => ['name' => $t->name, 'start' => $t->start->format('Y-m-d'), 'end' => $t->end->format('Y-m-d'), 'locked' => $t->locked_at !== null])->all(),
@@ -230,7 +230,7 @@ class SchoolStructure
                     throw new InvalidArgumentException("Not a grade colour: {$color}. The colours are ".implode(', ', array_keys(Grade::COLORS)).'.');
                 }
 
-                return ['name' => $text($g['name'] ?? null, 'A grade'), 'color' => $color, 'pupil_login' => (bool) ($g['pupil_login'] ?? true)];
+                return ['name' => $text($g['name'] ?? null, 'A grade'), 'color' => $color, 'pupil_login' => (bool) ($g['pupil_login'] ?? true), 'marks' => (bool) ($g['marks'] ?? true)];
             }, $list('grades'));
             $unique(array_column($want['grades'], 'name'), 'A grade is');
         }
@@ -453,6 +453,9 @@ class SchoolStructure
             }
             if ($old['pupil_login'] !== $g['pupil_login']) {
                 $out[] = "{$g['name']}: pupils ".($g['pupil_login'] ? 'can log in' : 'hidden from the pupil login');
+            }
+            if (($old['marks'] ?? true) !== $g['marks']) {
+                $out[] = "{$g['name']}: marks ".($g['marks'] ? 'entered in KUBO' : 'kept outside KUBO');
             }
         }
         $keep = $this->byName($want, 'name');
@@ -1003,7 +1006,7 @@ class SchoolStructure
     {
         foreach ($want as $g) {
             $grade = Grade::whereRaw('LOWER(name) = ?', [mb_strtolower($g['name'])])->first() ?? new Grade(['name' => $g['name']]);
-            $grade->fill(['color' => $g['color'], 'student_login_enabled' => $g['pupil_login']])->save();
+            $grade->fill(['color' => $g['color'], 'student_login_enabled' => $g['pupil_login'], 'marks_in_kubo' => $g['marks']])->save();
         }
     }
 

@@ -406,6 +406,7 @@ Route::middleware(['auth', 'permission:manage settings'])->group(function () {
     Route::post('settings/grade', [SettingsController::class, 'storeGrade'])->name('settings.store-grade');
     Route::post('settings/grade/{grade}/color', [SettingsController::class, 'setGradeColor'])->name('settings.grade-color');
     Route::post('settings/grade/{grade}/login', [SettingsController::class, 'toggleGradeLogin'])->name('settings.grade-login');
+    Route::post('settings/grade/{grade}/marks', [SettingsController::class, 'toggleGradeMarks'])->name('settings.grade-marks');
     Route::delete('settings/grade/{grade}', [SettingsController::class, 'destroyGrade'])->name('settings.destroy-grade');
     Route::post('settings/staff-status', [SettingsController::class, 'storeStaffStatus'])->name('settings.store-staff-status');
     Route::delete('settings/staff-status/{staffStatus}', [SettingsController::class, 'destroyStaffStatus'])->name('settings.destroy-staff-status');

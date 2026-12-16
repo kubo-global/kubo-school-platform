@@ -10,9 +10,9 @@ class Grade extends Model
 
     public $timestamps=false;
 
-    protected $fillable = ['name', 'color', 'school_id', 'student_login_enabled'];
+    protected $fillable = ['name', 'color', 'school_id', 'student_login_enabled', 'marks_in_kubo'];
 
-    protected $casts = ['student_login_enabled' => 'boolean'];
+    protected $casts = ['student_login_enabled' => 'boolean', 'marks_in_kubo' => 'boolean'];
 
     /**
      * Broad palette tuned to harmonise with the brand colours. The 5 brand hues
