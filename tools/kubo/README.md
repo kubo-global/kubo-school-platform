@@ -57,6 +57,8 @@ The school list, school files and class or teacher lists stay on your own machin
 
 `kubo import` copies the class lists to the server for the run only, in a private folder that is removed afterwards. It never prints a name; previews and receipts are counts and line numbers. Delete the lists from your machine once they are imported.
 
+`kubo pupil` changes where a pupil is during the school year: `move "Grade 3 B"` to another class of the same year, `left` when the pupil left the school, `back` to undo that. Without a change it shows the pupil's class and the classes of that year. It is the same operation as the Class card on a pupil's page, so the office can do it there as well. Give the pupil's id where you have it; a name works too, but it then sits in your shell history. What comes back names the pupil by id only. Marks and attendance belong to the class they were entered in: the preview counts those that stay behind with the old class, and moving back shows them again. A pupil marked as left drops off class lists, the scorebook, report cards and sheets; nothing is deleted.
+
 `kubo teachers` makes an account for each class teacher who has none yet, without a password. Each teacher chooses a six-digit PIN at school with the headmaster, under Users, Set up sign-in.
 
 ## The school's photo and crest

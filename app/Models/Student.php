@@ -54,6 +54,7 @@ class Student extends User
                 'schoolyears.name as schoolyear_name',
                 'schoolyears.id as schoolyear_id',
                 'grades.name as grade_name',
+                'offerings.name as offering_name',
                 'grades.id as grade_id'
             )
             ->leftJoin('enrollments', 'users.id', '=', 'enrollments.user_id')

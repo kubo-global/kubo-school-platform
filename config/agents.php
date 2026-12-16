@@ -127,6 +127,7 @@ return [
         'PrepareReports' => ['person' => "a teacher's marks and remarks, about named pupils"],
         'ExerciseCreator' => ['person' => "a teacher's own exercises"],
         'StudentImport' => ['command' => 'kubo:import'],
+        'PupilClass' => ['command' => 'kubo:pupil'],
         'CurriculumMapper' => ['command' => 'kubo:mapping'],
         'Termreports' => ['command' => 'kubo:reports'],
         'Students' => ['reads' => 'lists pupils, changes nothing'],
