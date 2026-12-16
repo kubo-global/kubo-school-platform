@@ -99,6 +99,18 @@ A school file can name both, by file name, next to it:
 - A change that would leave no active headmaster or admin is refused.
 - Which classes and subjects someone teaches is in `kubo structure`.
 
+
+## What each role may do
+
+`kubo roles <school> > roles.json` writes the Permissions tab of Settings as one file. Each role (headmaster, admin, system_admin, teacher, caregiver, assistant_coordinator) comes with its permissions, followed by every permission there is. Change a role's list and run `kubo roles <school> roles.json`.
+
+- **Preview.** The preview names what each role gains and loses, with how many active accounts have that role, so you can see who a change reaches.
+- **The file.** A role the file leaves out stays as it is. The pupil role is not in the file, as on the screen. An exception for one person, such as health access for one assistant coordinator, stays with `kubo staff`.
+
+This list is the key to every other permission, so two things are stricter than elsewhere:
+
+- **Approval is always needed.** Applying needs `--approval <ref>`, also from a terminal and also with `--yes`. Without it, `kubo` stops after the preview.
+- **Someone at school keeps the key.** A change is refused if nobody with an active account would still hold `manage permissions` afterwards, because then nobody at school could open the tab.
 ## The end of the school year
 
 `kubo rollover <school> > rollover.json` writes a proposal for the next school year: its name and dates (a year on from this one), its terms, and for every class of this year where its pupils go. Each class moves up one grade, to the class of the same name, or else to the first class of that grade. The last grade leaves the school. Change what does not fit and run `kubo rollover <school> rollover.json`. The preview shows the new year and its terms, the classes it gets, and per class how many pupils move up, repeat or leave. It never shows a name.

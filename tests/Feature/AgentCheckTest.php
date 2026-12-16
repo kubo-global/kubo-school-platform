@@ -51,12 +51,12 @@ class AgentCheckTest extends TestCase
 
     public function test_the_todo_list_cannot_grow(): void
     {
-        // One below what is open today, so the test holds as the list shrinks.
-        $open = collect(config('agents.routes'))->merge(config('agents.livewire'))->filter(fn ($e) => isset($e['todo']))->count();
-        config(['agents.todo_baseline' => $open - 1]);
+        // A route that has a command, put back on the todo list: one more than allowed.
+        config(['agents.routes.POST settings/role-permissions/{role}' => ['todo' => 'what each role may do']]);
+        $allowed = config('agents.todo_baseline');
 
         $this->artisan('kubo:agent-check')
-            ->expectsOutputToContain('more than the '.($open - 1).' allowed')
+            ->expectsOutputToContain("more than the {$allowed} allowed")
             ->assertExitCode(1);
     }
 
