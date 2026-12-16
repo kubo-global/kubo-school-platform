@@ -22,6 +22,7 @@ use RuntimeException;
  *   kubo:reports                              the classes, and how ready each is for the term
  *   kubo:reports "Grade 3 - A" --term="Term 2"   that class's term cards
  *   kubo:reports --all                        term cards for every class
+ *   kubo:reports --all --sheet                term sheets: a class's term marks on one page, to copy into report books
  *   kubo:reports --all --book [--blank]       report books (blank ones to fill in by hand)
  *
  * The files hold pupils' names and marks: personal data of minors. They are
@@ -35,6 +36,7 @@ class ReportsCommand extends Command
         {class? : A class, as the class list shows it (case and spaces do not matter)}
         {--all : Every class of the year}
         {--term= : The term, by name; the current term when left out}
+        {--sheet : Term sheets (the term marks of a class on one page) instead of term cards}
         {--book : Report books (the year per pupil) instead of term cards}
         {--blank : With --book: blank books to fill in by hand}
         {--year= : Another school year, by name; the latest when left out}
@@ -54,6 +56,10 @@ class ReportsCommand extends Command
             $classes = Offering::inSchoolyear($year->id)->with('grade')->get()
                 ->sortBy(fn ($o) => $o->displayName(), SORT_NATURAL)->values();
             $book = (bool) $this->option('book');
+            $sheet = (bool) $this->option('sheet');
+            if ($book && $sheet) {
+                throw new InvalidArgumentException('--sheet and --book are two kinds of file: give one.');
+            }
             $blank = $book && $this->option('blank');
             if ($this->option('blank') && ! $book) {
                 throw new InvalidArgumentException('--blank goes with --book: blank report books.');
@@ -77,7 +83,7 @@ class ReportsCommand extends Command
                 return self::SUCCESS;
             }
             if (! $book && ! $term) {
-                throw new InvalidArgumentException("{$year->name} has no terms, so there are no term cards.");
+                throw new InvalidArgumentException("{$year->name} has no terms, so there are no term cards or sheets.");
             }
 
             $folder = $this->option('out') ?: storage_path('app/reports/'.now()->format('Y-m-d-His'));
@@ -86,15 +92,19 @@ class ReportsCommand extends Command
             }
             $written = [];
             foreach ($chosen as $offering) {
-                [$pdf, $name, $count] = $book ? $files->classReportBooks($offering, $blank) : $files->classTermCards($offering, $term);
-                $path = $folder.'/'.str_replace(['/', '\\'], '-', ($book ? '' : "{$term->name} - ").$name);
+                [$pdf, $name, $count] = match (true) {
+                    $book => $files->classReportBooks($offering, $blank),
+                    $sheet => $files->classTermSheet($offering, $term),
+                    default => $files->classTermCards($offering, $term),
+                };
+                $path = $folder.'/'.str_replace(['/', '\\'], '-', ($book || $sheet ? '' : "{$term->name} - ").$name);
                 file_put_contents($path, $pdf->output());
                 chmod($path, 0600);
                 $written[] = ['class' => $offering->displayName(), 'file' => $path, 'pupils' => $count] + ($blank ? [] : $this->ready($offering, $term, $readiness, $files));
             }
 
             if ($this->option('json')) {
-                return $this->json(['year' => $year->name, 'term' => $book ? null : $term->name, 'kind' => $blank ? 'blank report books' : ($book ? 'report books' : 'term cards'), 'folder' => $folder, 'files' => $written]);
+                return $this->json(['year' => $year->name, 'term' => $book ? null : $term->name, 'kind' => $blank ? 'blank report books' : ($book ? 'report books' : ($sheet ? 'term sheets' : 'term cards')), 'folder' => $folder, 'files' => $written]);
             }
             foreach ($written as $w) {
                 $this->line(sprintf('%s  (%d pupils)', $w['file'], $w['pupils']));

@@ -110,6 +110,35 @@ class ReportsCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_term_sheet_puts_the_class_term_marks_on_one_page_as_the_screen_does(): void
+    {
+        $classes = $this->classes();
+        $done = $this->reports(['class' => 'Grade 1 - A', '--sheet' => true, '--out' => $this->out]);
+
+        $this->assertSame('term sheets', $done['kind']);
+        $this->assertSame(2, $done['files'][0]['pupils']);
+        $file = $this->out.'/Term sheet Grade 1 - A Term 1.pdf';
+        $this->assertSame($file, $done['files'][0]['file']);
+        $text = $this->pdfText(file_get_contents($file));
+        foreach (['Termmark', 'Awakening', 'Amadou', '1st', 'Mathematics', 'Total', 'Pos'] as $seen) {
+            $this->assertStringContainsString($seen, $text);
+        }
+
+        $screen = $this->actingAs($this->headmaster)->get(route('term-grid.term-sheet', [$classes['A'], 'term' => $this->term->id]));
+        $screen->assertOk();
+        $this->assertSame($this->pdfText($screen->getContent()), $text);
+
+        $this->assertStringContainsString('two kinds of file', $this->reports(['--all' => true, '--sheet' => true, '--book' => true])['error']);
+    }
+
+    #[Test]
+    public function a_sheet_with_many_subjects_turns_to_landscape_so_total_and_position_stay_on_the_page(): void
+    {
+        $this->assertSame('portrait', \App\Domain\Reporting\Services\ReportFiles::sheetOrientation(8));
+        $this->assertSame('landscape', \App\Domain\Reporting\Services\ReportFiles::sheetOrientation(9));
+    }
+
+    #[Test]
     public function every_class_gets_report_books_or_blank_ones(): void
     {
         $this->classes();
