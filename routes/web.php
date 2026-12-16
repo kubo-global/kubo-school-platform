@@ -183,6 +183,8 @@ Route::middleware(['auth', 'role:headmaster|admin|teacher|assistant_coordinator'
         ->name('term-grid.save');
     Route::get('scorebook/class/{offering}/term-result-sheet', [TermResultController::class, 'resultSheet'])
         ->name('term-grid.result-sheet');
+    Route::get('scorebook/class/{offering}/term-sheet', [TermResultController::class, 'termSheet'])
+        ->name('term-grid.term-sheet');
     Route::get('scorebook/class/{offering}/term-analysis', [TermResultController::class, 'analysis'])
         ->name('term-grid.analysis');
     Route::get('scorebook/class/{offering}/term-histogram', [TermResultController::class, 'histogram'])
