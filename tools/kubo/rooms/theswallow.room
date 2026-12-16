@@ -1,0 +1,30 @@
+# The Swallow's computer lab, for `kubo clients theswallow`.
+#
+# A room file draws a lab as seen from the back, the screen in front. Each line
+# of numbers is a row of tables, the front row first. Each word is one seat: a
+# client's number, P for a projector standing on the table, . for a seat's width
+# of floor and , for half of one. Seats next to each other make one table.
+# A blank line is a walkway between two rows (more blank lines, a wider one); two
+# lines with no blank line between them are tables standing against each other.
+#
+#   name       what kubo calls the room
+#   door       its wall (front, back, left or right) and where on it: left,
+#              middle or right on the front or back wall, front, middle or
+#              back on a side wall
+#   projector  ceiling, for one hanging from the ceiling in the middle
+
+name       The Swallow, computer lab
+door       back middle
+projector  ceiling
+
+1
+
+2 3 4
+
+5 6 7 . 8 9 10
+
+11 12 13 . 14 15 16
+
+17 18 19 . 20 21 22
+
+23 24 25
