@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Domain\Reporting\Services\ReportFiles;
+use App\Domain\Reporting\Services\ReportReadiness;
+use App\Models\Enrollment;
+use App\Models\Offering;
+use App\Models\ReportRemark;
+use App\Models\School;
+use App\Models\Schoolyear;
+use App\Models\Term;
+use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
+use InvalidArgumentException;
+use RuntimeException;
+
+/**
+ * Term cards and report books as PDF files, the same files the report screen
+ * downloads, for a class or for every class of the year:
+ *
+ *   kubo:reports                              the classes, and how ready each is for the term
+ *   kubo:reports "Grade 3 - A" --term="Term 2"   that class's term cards
+ *   kubo:reports --all                        term cards for every class
+ *   kubo:reports --all --book [--blank]       report books (blank ones to fill in by hand)
+ *
+ * The files hold pupils' names and marks: personal data of minors. They are
+ * written to a folder on this server (--out, else one under storage/app/reports)
+ * for the person who prints them, and the output names classes and counts,
+ * never pupils. Making them changes nothing, so there is no digest.
+ */
+class ReportsCommand extends Command
+{
+    protected $signature = 'kubo:reports
+        {class? : A class, as the class list shows it (case and spaces do not matter)}
+        {--all : Every class of the year}
+        {--term= : The term, by name; the current term when left out}
+        {--book : Report books (the year per pupil) instead of term cards}
+        {--blank : With --book: blank books to fill in by hand}
+        {--year= : Another school year, by name; the latest when left out}
+        {--out= : The folder to write into}
+        {--json : Print JSON}';
+
+    protected $description = 'Term cards and report books as PDF files, per class or for every class, with how ready each class is.';
+
+    public function handle(ReportFiles $files, ReportReadiness $readiness): int
+    {
+        try {
+            if (! School::first()) {
+                throw new RuntimeException('There is no school yet. Install KUBO first.');
+            }
+            $year = $this->year();
+            $term = $this->term($year);
+            $classes = Offering::inSchoolyear($year->id)->with('grade')->get()
+                ->sortBy(fn ($o) => $o->displayName(), SORT_NATURAL)->values();
+            $book = (bool) $this->option('book');
+            $blank = $book && $this->option('blank');
+            if ($this->option('blank') && ! $book) {
+                throw new InvalidArgumentException('--blank goes with --book: blank report books.');
+            }
+
+            $chosen = $this->option('all') ? $classes : ($this->argument('class') !== null ? collect([$this->class($classes, (string) $this->argument('class'))]) : null);
+
+            if ($chosen === null) {
+                $rows = $classes->map(fn ($o) => ['class' => $o->displayName(), 'pupils' => $this->pupils($o)] + $this->ready($o, $term, $readiness, $files))->all();
+                if ($this->option('json')) {
+                    return $this->json(['year' => $year->name, 'term' => $term?->name, 'classes' => $rows]);
+                }
+                $this->line("{$year->name}, ".($term?->name ?? 'no term').':');
+                foreach ($rows as $r) {
+                    $this->line(sprintf('  %-20s %3d pupils  %s', $r['class'], $r['pupils'], $this->words($r)));
+                }
+                if (! $rows) {
+                    $this->line('  No classes in this year.');
+                }
+
+                return self::SUCCESS;
+            }
+            if (! $book && ! $term) {
+                throw new InvalidArgumentException("{$year->name} has no terms, so there are no term cards.");
+            }
+
+            $folder = $this->option('out') ?: storage_path('app/reports/'.now()->format('Y-m-d-His'));
+            if (! is_dir($folder) && ! @mkdir($folder, 0700, true)) {
+                throw new RuntimeException("Cannot make the folder {$folder}.");
+            }
+            $written = [];
+            foreach ($chosen as $offering) {
+                [$pdf, $name, $count] = $book ? $files->classReportBooks($offering, $blank) : $files->classTermCards($offering, $term);
+                $path = $folder.'/'.str_replace(['/', '\\'], '-', ($book ? '' : "{$term->name} - ").$name);
+                file_put_contents($path, $pdf->output());
+                chmod($path, 0600);
+                $written[] = ['class' => $offering->displayName(), 'file' => $path, 'pupils' => $count] + ($blank ? [] : $this->ready($offering, $term, $readiness, $files));
+            }
+
+            if ($this->option('json')) {
+                return $this->json(['year' => $year->name, 'term' => $book ? null : $term->name, 'kind' => $blank ? 'blank report books' : ($book ? 'report books' : 'term cards'), 'folder' => $folder, 'files' => $written]);
+            }
+            foreach ($written as $w) {
+                $this->line(sprintf('%s  (%d pupils)', $w['file'], $w['pupils']));
+                if (! $blank && ($words = $this->words($w)) !== 'ready') {
+                    $this->line("  not ready for {$term?->name}: {$words}");
+                }
+            }
+            $this->line("folder: {$folder}");
+            $this->line('These files hold pupils\' names and marks. Keep them local and give them only to the school.');
+
+            return self::SUCCESS;
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            if ($this->option('json')) {
+                $this->line(json_encode(['command' => 'reports', 'ok' => false, 'error' => $e->getMessage(), 'exit' => 1], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            } else {
+                $this->error($e->getMessage());
+            }
+
+            return self::FAILURE;
+        }
+    }
+
+    private function year(): Schoolyear
+    {
+        $name = $this->option('year');
+        if ($name === null) {
+            return Schoolyear::orderBy('id', 'desc')->first() ?? throw new RuntimeException('There is no school year yet.');
+        }
+
+        return Schoolyear::where('name', $name)->first()
+            ?? throw new InvalidArgumentException("No school year {$name}; the years are ".Schoolyear::orderBy('start')->pluck('name')->implode(', ').'.');
+    }
+
+    /** By name, else the term staff are working in, as the report screen picks it. */
+    private function term(Schoolyear $year): ?Term
+    {
+        $terms = $year->terms()->orderBy('start')->get();
+        if (($name = $this->option('term')) !== null) {
+            return $terms->first(fn ($t) => mb_strtolower($t->name) === mb_strtolower(trim($name)))
+                ?? throw new InvalidArgumentException("No term {$name} in {$year->name}; its terms are ".($terms->pluck('name')->implode(', ') ?: 'none').'.');
+        }
+        $now = now();
+
+        return $terms->first(fn ($t) => $t->start <= $now && $t->end >= $now)
+            ?? $terms->reverse()->first(fn ($t) => $t->start <= $now)
+            ?? $terms->first();
+    }
+
+    private function class(Collection $classes, string $name): Offering
+    {
+        $key = fn ($s) => preg_replace('/[^a-z0-9]/', '', mb_strtolower($s));
+
+        return $classes->first(fn ($o) => $key($o->displayName()) === $key($name))
+            ?? throw new InvalidArgumentException("No class {$name} in this year; the classes are ".($classes->map->displayName()->implode(', ') ?: 'none').'.');
+    }
+
+    private function pupils(Offering $offering): int
+    {
+        return $offering->enrollments()->whereHas('student', fn ($q) => $q->where('archived', false))->count();
+    }
+
+    /** How ready a class is for its cards, in counts: never which pupils. */
+    private function ready(Offering $offering, ?Term $term, ReportReadiness $readiness, ReportFiles $files): array
+    {
+        if (! $term) {
+            return [];
+        }
+        $school = School::first();
+        $out = [
+            'incomplete_subjects' => $readiness->incompleteSubjects($offering, $term, $school)->count(),
+            'empty_cells' => $readiness->emptyCells($offering, $term)->sum(fn ($a) => count($a['user_ids'])),
+            'duplicate_assessments' => $readiness->duplicateAssessments($offering, $term, $school)->count(),
+        ];
+        if ($files->cardsCarryRemarks()) {
+            $enrollments = $offering->enrollments()->whereHas('student', fn ($q) => $q->where('archived', false))->pluck('id');
+            $typed = ReportRemark::where('term_id', $term->id)->whereIn('enrollment_id', $enrollments)
+                ->where(fn ($q) => $q->whereNotNull('conduct')->orWhereNotNull('general_remarks'))->count();
+            $out['remarks_missing'] = $enrollments->count() - $typed;
+        }
+
+        return $out;
+    }
+
+    private function words(array $r): string
+    {
+        $parts = array_filter([
+            ($r['incomplete_subjects'] ?? 0) ? "{$r['incomplete_subjects']} ".($r['incomplete_subjects'] === 1 ? 'subject' : 'subjects').' without every mark type' : null,
+            ($r['empty_cells'] ?? 0) ? "{$r['empty_cells']} empty ".($r['empty_cells'] === 1 ? 'mark' : 'marks') : null,
+            ($r['duplicate_assessments'] ?? 0) ? "{$r['duplicate_assessments']} ".($r['duplicate_assessments'] === 1 ? 'subject' : 'subjects').' with an extra assessment' : null,
+            ($r['remarks_missing'] ?? 0) ? "{$r['remarks_missing']} ".($r['remarks_missing'] === 1 ? 'pupil' : 'pupils').' without remarks' : null,
+        ]);
+
+        return $parts ? implode(', ', $parts) : 'ready';
+    }
+
+    private function json(array $data): int
+    {
+        $this->line(json_encode(['command' => 'reports', 'ok' => true] + $data + ['exit' => 0], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+        return self::SUCCESS;
+    }
+}

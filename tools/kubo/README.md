@@ -115,6 +115,27 @@ A school file can name both, by file name, next to it:
 - When the new year was already made on the rollover screen, its dates and terms stay as they are, and only the classes it lacks are added. A pupil already in one of its classes stays there, so running the same file a second time changes nothing.
 - New pupils go in with `kubo import <school> <lists> --year "2027-2028"`. `kubo structure <school> --year "2027-2028"` exports the new year's classes and teachers to change before it starts. A structure file names its year, so changing it needs no `--year`.
 
+## Term cards and report books
+
+`kubo reports <school>` lists the classes of the year with how ready each is for the current term's cards, in counts:
+
+- subjects that lack a mark type, so they drop off the card;
+- empty marks, which count as skipped rather than absent;
+- subjects with an extra assessment;
+- pupils without remarks, on cards that print them.
+
+It names no pupils. The same checks are on the Prepare reports screen, where they can be fixed.
+
+- `kubo reports <school> cards "Grade 3 - A" "Term 2"` makes that class's term cards. Leave out the term for the current one.
+- `kubo reports <school> cards all` makes the cards of every class, one file per class.
+- `kubo reports <school> books all` makes report books, with the year per pupil. `blank-books` makes them empty, to fill in by hand.
+
+The files are the same PDFs the report screen downloads.
+
+They hold pupils' names and marks: personal data of minors. So they come only to the machine that runs `kubo`, in `~/kubo-reports/<school>/<date and time>/` (or `$KUBO_REPORTS_DIR`), readable only by you. They are removed from the server once copied.
+
+The output names classes and counts, never pupils. An agent can make the files and tell you where they are, but it does not open them, and it never sends them anywhere else.
+
 ## Kolibri: the curriculum and its content
 
 `kubo curriculum <school>` lists the curricula KUBO brings and how far each is installed. `kubo curriculum <school> gambia-mathematics` previews the install as Settings would run it, in counts: skills and content added, updated or already in place. The install keeps what was added at school. It does put back what was removed from a skill at school, and shows again what was set aside, if the curriculum has it. The preview says how many, so nobody is surprised.
