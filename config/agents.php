@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 4,
+    'todo_baseline' => 2,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -114,8 +114,6 @@ return [
         'POST rollover/{schoolyear}/promote' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/new-students' => ['command' => 'kubo:import'],
         'POST kolibri/curricula/{slug}/install' => ['command' => 'kubo:curriculum'],
-        'POST kolibri/mapping' => ['todo' => 'an older mapping API (by subject and topic, no skill) that no page calls: remove it in kubo-kolibri'],
-        'DELETE kolibri/mapping/{mapId}' => ['todo' => 'an older mapping API (by subject and topic, no skill) that no page calls: remove it in kubo-kolibri'],
     ],
 
     // Livewire screens, by class in app/Livewire. A screen's actions do not show
