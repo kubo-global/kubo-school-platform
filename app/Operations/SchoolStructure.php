@@ -5,10 +5,12 @@ namespace App\Operations;
 use App\Models\AssessmentType;
 use App\Models\Grade;
 use App\Models\GradingScale;
+use App\Models\Lesson;
 use App\Models\Offering;
 use App\Models\OperationReceipt;
 use App\Models\Period;
 use App\Models\School;
+use App\Models\SchoolConfig;
 use App\Models\Schoolyear;
 use App\Models\StaffProfile;
 use App\Models\StaffStatus;
@@ -25,7 +27,8 @@ use RuntimeException;
  * The shape of a running school as one file: its grades, subjects, the classes of
  * this school year (or another, by name) with their subjects and teachers, the
  * terms, the periods of the day, the modules, the grade bands of the report's
- * grade key, the weights of the assessment types and the staff statuses. The same
+ * grade key, the weights of the assessment types, the staff statuses, the weekly
+ * timetable of every class and the expected teaching hours per weekday. The same
  * rules as Settings, for an agent or a script.
  *
  *   export()                   the shape now, as the file would hold it
@@ -42,7 +45,7 @@ class SchoolStructure
 {
     public const OPERATION = 'school.structure';
 
-    public const SECTIONS = ['grades', 'subjects', 'classes', 'terms', 'periods', 'modules', 'grade_bands', 'assessment_types', 'staff_statuses'];
+    public const SECTIONS = ['grades', 'subjects', 'classes', 'terms', 'periods', 'modules', 'grade_bands', 'assessment_types', 'staff_statuses', 'timetable', 'expected_hours'];
 
     /** Who can teach a class, as kubo:teachers counts them. */
     private const STAFF = ['teacher', 'headmaster', 'admin', 'assistant_coordinator'];
@@ -121,6 +124,8 @@ class SchoolStructure
                 'remark' => $b->remark === '' ? null : $b->remark, 'grades' => $b->grade_min === null ? null : [(int) $b->grade_min, (int) $b->grade_max]])->all(),
             'assessment_types' => $this->assessmentTypes()->map(fn ($t) => ['name' => $t->name, 'weight' => (int) round((float) $t->weight * 100),
                 'max_score' => $t->default_max_score === null ? null : (int) $t->default_max_score])->all(),
+            'timetable' => (object) $this->offerings()->mapWithKeys(fn ($o) => [$this->label($o->grade->name, $o->name) => $this->lessonsOf($o)])->all(),
+            'expected_hours' => (object) $this->expectedHours(),
             'staff_statuses' => StaffStatus::orderBy('display_order')->orderBy('id')->get()->map(fn ($s) => ['label' => $s->label, 'description' => $s->description === '' ? null : $s->description])->all(),
         ];
     }
@@ -150,6 +155,18 @@ class SchoolStructure
         }
         if (isset($want['periods'])) {
             $changes = array_merge($changes, $this->periodChanges($now['periods'], $want['periods']));
+        }
+        if (isset($want['timetable'])) {
+            $changes = array_merge($changes, $this->timetableChanges($this->renamed($now['timetable'], $want['classes'] ?? []), $want['timetable']));
+        }
+        if (isset($want['expected_hours'])) {
+            foreach ($want['expected_hours'] as $day => $h) {
+                $was = $now['expected_hours'][$day] ?? null;
+                if ($was !== $h) {
+                    $words = fn ($x) => $x === null ? 'from the timetable' : "{$x} hours";
+                    $changes[] = "Expected teaching hours on {$day}: ".$words($was).' becomes '.$words($h);
+                }
+            }
         }
         if (isset($want['grade_bands'])) {
             $changes = array_merge($changes, $this->bandChanges($now['grade_bands'], $want['grade_bands']));
@@ -304,6 +321,24 @@ class SchoolStructure
 
         if (array_key_exists('grade_bands', $file)) {
             $want['grade_bands'] = $this->normaliseBands($list('grade_bands'), $text);
+        }
+
+        if (array_key_exists('timetable', $file)) {
+            $want['timetable'] = $this->normaliseTimetable($file['timetable'], $want['classes'] ?? $now['classes'], $want['periods'] ?? $now['periods'], $now['timetable']);
+        }
+
+        if (array_key_exists('expected_hours', $file)) {
+            if (! is_array($file['expected_hours']) || (array_is_list($file['expected_hours']) && $file['expected_hours'] !== [])) {
+                throw new InvalidArgumentException('"expected_hours" is a map of weekday to hours, or null to count them from the timetable.');
+            }
+            $want['expected_hours'] = array_fill_keys(array_values(Lesson::DAYS), null);
+            foreach ($file['expected_hours'] as $day => $h) {
+                $name = $this->day((string) $day);
+                if ($h !== null && ((! is_int($h) && ! is_float($h)) || $h < 0 || $h > 24)) {
+                    throw new InvalidArgumentException("Expected hours on {$name} are a number from 0 to 24, or null.");
+                }
+                $want['expected_hours'][$name] = $h === null ? null : $this->number($h);
+            }
         }
 
         if (array_key_exists('assessment_types', $file)) {
@@ -616,6 +651,190 @@ class SchoolStructure
         return $out;
     }
 
+    /**
+     * The timetable checked as the timetable screen checks it: a class's own subjects,
+     * its own teachers, no lesson in a break, and a double lesson only up to the
+     * next break, never over another lesson. A lesson the file leaves as it is
+     * passes as it is, so the export always reads back.
+     *
+     * @return array<string, list<array{day: string, period: string, subject: string, teacher: ?string, length: int}>>
+     */
+    private function normaliseTimetable(mixed $table, array $classes, array $periods, array $current): array
+    {
+        $current = $this->renamed($current, $classes);
+        $was = [];
+        foreach ($current as $label => $lessons) {
+            foreach ($lessons as $l) {
+                $was[mb_strtolower("{$label}|{$l['day']}|{$l['period']}")] = $l;
+            }
+        }
+        if (! is_array($table) || (array_is_list($table) && $table !== [])) {
+            throw new InvalidArgumentException('"timetable" is a map of class ("Grade 1 A") to its lessons.');
+        }
+        $byLabel = [];
+        foreach ($classes as $c) {
+            $byLabel[mb_strtolower($this->label($c['grade'], $c['name']))] = $c;
+        }
+        // A class renamed with "was" in the same file may still go by its old name here.
+        foreach ($classes as $c) {
+            if (array_key_exists('was', $c)) {
+                $byLabel[mb_strtolower($this->label($c['grade'], $c['was']))] ??= $c;
+            }
+        }
+        $periods = array_values($periods);
+        $index = [];
+        foreach ($periods as $i => $p) {
+            $index[mb_strtolower($p['label'])] = $i;
+        }
+        $dayOrder = array_flip(array_values(Lesson::DAYS));
+
+        $out = [];
+        foreach ($table as $label => $lessons) {
+            $class = $byLabel[mb_strtolower(trim((string) $label))] ?? null;
+            if ($class === null && array_key_exists(trim((string) $label), $current)) {
+                continue; // a class this file removes: its lessons go with it
+            }
+            if ($class === null) {
+                throw new InvalidArgumentException("The timetable names a class \"{$label}\" this school year does not have.");
+            }
+            $label = $this->label($class['grade'], $class['name']);
+            if (! is_array($lessons) || ! array_is_list($lessons)) {
+                throw new InvalidArgumentException("The timetable of {$label} is a list of lessons.");
+            }
+            $subjects = [];
+            foreach ($class['subjects'] as $sub) {
+                $subjects[mb_strtolower($sub['name'])] = $sub['name'];
+            }
+            $teachers = array_column($class['teachers'], 'name');
+            foreach ((array) $class['subject_teachers'] as $names) {
+                array_push($teachers, ...(array) $names);
+            }
+
+            $rows = [];
+            $taken = [];
+            foreach ($lessons as $l) {
+                $day = $this->day((string) ($l['day'] ?? ''));
+                $i = $index[mb_strtolower(trim((string) ($l['period'] ?? '')))] ?? null;
+                if ($i === null && isset($was[mb_strtolower("{$label}|{$day}|".trim((string) ($l['period'] ?? '')))])) {
+                    continue; // a period this file removes: its lessons go with it
+                }
+                if ($i === null) {
+                    throw new InvalidArgumentException("{$label}, {$day}: no period \"".($l['period'] ?? '').'". The periods are '.implode(', ', array_column($periods, 'label')).'.');
+                }
+                $period = $periods[$i]['label'];
+                $where = "{$label}, {$day} {$period}";
+                $old = $was[mb_strtolower("{$label}|{$day}|{$period}")] ?? null;
+                if ($old && mb_strtolower((string) ($l['subject'] ?? '')) === mb_strtolower($old['subject'])
+                    && ($l['teacher'] ?? null) === $old['teacher'] && ($l['length'] ?? 1) === $old['length']) {
+                    for ($j = $i; $j < min($i + $old['length'], count($periods)); $j++) {
+                        if (isset($taken[$day][$j])) {
+                            throw new InvalidArgumentException("{$where}: overlaps another lesson in {$periods[$j]['label']}.");
+                        }
+                        $taken[$day][$j] = true;
+                    }
+                    $rows[] = $old + ['_order' => $dayOrder[$day] * 1000 + $i];
+
+                    continue;
+                }
+                if ($periods[$i]['break']) {
+                    throw new InvalidArgumentException("{$where} is a break; it holds no lesson.");
+                }
+                $run = 0;
+                for ($j = $i; $j < count($periods) && ! $periods[$j]['break']; $j++) {
+                    $run++;
+                }
+                $length = $l['length'] ?? 1;
+                if (! is_int($length) || $length < 1 || $length > $run) {
+                    throw new InvalidArgumentException("{$where}: a lesson here lasts 1".($run > 1 ? " to {$run}" : '').' periods, up to the next break.');
+                }
+                for ($j = $i; $j < $i + $length; $j++) {
+                    if (isset($taken[$day][$j])) {
+                        throw new InvalidArgumentException("{$where}: overlaps another lesson in {$periods[$j]['label']}.");
+                    }
+                    $taken[$day][$j] = true;
+                }
+                $subject = $subjects[mb_strtolower(trim((string) ($l['subject'] ?? '')))] ?? null;
+                if ($subject === null) {
+                    throw new InvalidArgumentException("{$where}: \"".($l['subject'] ?? '')."\" is not a subject of {$label}. Its subjects are ".(implode(', ', $subjects) ?: 'none yet').'.');
+                }
+                $teacher = null;
+                if (($l['teacher'] ?? null) !== null) {
+                    $teacher = $this->staffName($this->staffId((string) $l['teacher']));
+                    if (! in_array($teacher, $teachers, true)) {
+                        throw new InvalidArgumentException("{$where}: {$teacher} does not teach {$label}. Add them to the class first.");
+                    }
+                }
+                $rows[] = ['day' => $day, 'period' => $period, 'subject' => $subject, 'teacher' => $teacher, 'length' => $length, '_order' => $dayOrder[$day] * 1000 + $i];
+            }
+            usort($rows, fn ($a, $b) => $a['_order'] <=> $b['_order']);
+            $out[$label] = array_map(function ($r) {
+                unset($r['_order']);
+
+                return $r;
+            }, $rows);
+        }
+
+        return $out;
+    }
+
+    /** The timetable as it is, under the names classes get in this file ("was"). */
+    private function renamed(array $timetable, array $classes): array
+    {
+        foreach ($classes as $c) {
+            if (array_key_exists('was', $c)) {
+                $old = $this->label($c['grade'], $c['was']);
+                $new = $this->label($c['grade'], $c['name']);
+                if ($old !== $new && array_key_exists($old, $timetable)) {
+                    $timetable[$new] = $timetable[$old];
+                    unset($timetable[$old]);
+                }
+            }
+        }
+
+        return $timetable;
+    }
+
+    private function timetableChanges(array $now, array $want): array
+    {
+        $out = [];
+        $key = fn ($l) => "{$l['day']} {$l['period']}";
+        $words = fn ($l) => $l['subject'].($l['teacher'] !== null ? ", {$l['teacher']}" : '').($l['length'] > 1 ? ", {$l['length']} periods" : '');
+        foreach (array_unique([...array_keys($now), ...array_keys($want)]) as $label) {
+            $before = [];
+            foreach ($now[$label] ?? [] as $l) {
+                $before[$key($l)] = $l;
+            }
+            $after = [];
+            foreach ($want[$label] ?? [] as $l) {
+                $after[$key($l)] = $l;
+            }
+            if (! $before && $after) {
+                $out[] = "Timetable of {$label}: ".count($after).' '.(count($after) === 1 ? 'lesson' : 'lessons').' a week';
+
+                continue;
+            }
+            if ($before && ! $after) {
+                $out[] = "Timetable of {$label}: its ".count($before).' '.(count($before) === 1 ? 'lesson' : 'lessons').' removed';
+
+                continue;
+            }
+            foreach ($after as $k => $l) {
+                if (! isset($before[$k])) {
+                    $out[] = "{$label}, {$k}: ".$words($l);
+                } elseif ($words($before[$k]) !== $words($l)) {
+                    $out[] = "{$label}, {$k}: ".$words($before[$k]).' becomes '.$words($l);
+                }
+            }
+            foreach ($before as $k => $l) {
+                if (! isset($after[$k])) {
+                    $out[] = "{$label}, {$k}: no lesson any more (was ".$words($l).')';
+                }
+            }
+        }
+
+        return $out;
+    }
+
     private function bandChanges(array $now, array $want): array
     {
         $out = [];
@@ -744,6 +963,18 @@ class SchoolStructure
             if (isset($want['periods'])) {
                 $this->applyPeriods($want['periods']);
             }
+            if (isset($want['timetable'])) {
+                $this->applyTimetable($want['timetable']);
+            }
+            if (isset($want['expected_hours'])) {
+                $map = [];
+                foreach (array_values($want['expected_hours']) as $i => $h) {
+                    if ($h !== null) {
+                        $map[$i + 1] = $h;
+                    }
+                }
+                SchoolConfig::updateOrCreate(['school_id' => $this->school->id, 'key' => SchoolConfig::EXPECTED_INSTRUCTIONAL_HOURS], ['value' => $map ? json_encode($map) : '']);
+            }
             if (isset($want['grade_bands'])) {
                 $this->applyBands($want['grade_bands']);
             }
@@ -829,6 +1060,7 @@ class SchoolStructure
         foreach ($this->offerings()->whereNotIn('id', $kept) as $offering) {
             DB::table('teacher_offering')->where('offering_id', $offering->id)->delete();
             DB::table('teacher_assignments')->where('offering_id', $offering->id)->delete();
+            Lesson::where('offering_id', $offering->id)->delete();
             $offering->delete();
         }
     }
@@ -842,7 +1074,29 @@ class SchoolStructure
             $period->fill(['start_time' => $p['start'], 'end_time' => $p['end'], 'is_break' => $p['break'], 'display_order' => $i + 1])->save();
             $keep[] = $period->id;
         }
-        Period::ordered($this->school->id)->whereNotIn('id', $keep)->get()->each->delete();
+        $gone = Period::ordered($this->school->id)->whereNotIn('id', $keep)->pluck('id');
+        Lesson::whereIn('period_id', $gone)->delete(); // as the preview says, not left to the database
+        Period::whereIn('id', $gone)->get()->each->delete();
+    }
+
+    /** A class whose lessons change gets them whole, as the timetable screen saves them. */
+    private function applyTimetable(array $want): void
+    {
+        $periods = Period::ordered($this->school->id)->get()->mapWithKeys(fn ($p) => [mb_strtolower($p->label) => $p->id]);
+        $subjects = Subject::pluck('id', 'name')->mapWithKeys(fn ($id, $n) => [mb_strtolower($n) => $id]);
+        $days = array_flip(array_map('mb_strtolower', Lesson::DAYS));
+        foreach ($this->offerings() as $o) {
+            $lessons = $want[$this->label($o->grade->name, $o->name)] ?? [];
+            if ($lessons === $this->lessonsOf($o)) {
+                continue;
+            }
+            Lesson::where('offering_id', $o->id)->delete();
+            foreach ($lessons as $l) {
+                Lesson::create(['offering_id' => $o->id, 'period_id' => $periods[mb_strtolower($l['period'])], 'day' => $days[mb_strtolower($l['day'])],
+                    'length' => $l['length'], 'subject_id' => $subjects[mb_strtolower($l['subject'])],
+                    'teacher_id' => $l['teacher'] === null ? null : $this->staffId($l['teacher'])]);
+            }
+        }
     }
 
     private function applyBands(array $want): void
@@ -874,6 +1128,48 @@ class SchoolStructure
     }
 
     // ---- Helpers ---------------------------------------------------------------------
+
+    private function label(string $grade, ?string $name): string
+    {
+        return trim($grade.' '.($name ?? ''));
+    }
+
+    /** "Mon", "monday" or "Monday": the weekday as Lesson::DAYS names it. */
+    private function day(string $day): string
+    {
+        foreach (Lesson::DAYS as $name) {
+            if (mb_strtolower(trim($day)) === mb_strtolower($name) || mb_strtolower(trim($day)) === mb_strtolower(substr($name, 0, 3))) {
+                return $name;
+            }
+        }
+        throw new InvalidArgumentException("No school day \"{$day}\". The days are ".implode(', ', Lesson::DAYS).'.');
+    }
+
+    /** A class's lessons as the file writes them, by day and period. */
+    private function lessonsOf(Offering $o): array
+    {
+        $order = Period::ordered($this->school->id)->pluck('id')->flip();
+
+        return Lesson::where('offering_id', $o->id)->with('period', 'subject')->get()
+            ->filter(fn ($l) => $l->period && $l->subject && isset(Lesson::DAYS[$l->day]))
+            ->sortBy(fn ($l) => $l->day * 1000 + ($order[$l->period_id] ?? 0))
+            ->map(fn ($l) => ['day' => Lesson::DAYS[$l->day], 'period' => $l->period->label, 'subject' => $l->subject->name,
+                'teacher' => $l->teacher_id === null ? null : $this->staffName($l->teacher_id), 'length' => max(1, (int) $l->length)])
+            ->values()->all();
+    }
+
+    /** Expected teaching hours per weekday, null where the timetable counts them. */
+    private function expectedHours(): array
+    {
+        $set = json_decode((string) ($this->school->config(SchoolConfig::EXPECTED_INSTRUCTIONAL_HOURS) ?? ''), true);
+        $out = [];
+        foreach (Lesson::DAYS as $i => $name) {
+            $v = is_array($set) ? ($set[$i] ?? $set[(string) $i] ?? null) : null;
+            $out[$name] = $v === null || $v === '' ? null : $this->number($v);
+        }
+
+        return $out;
+    }
 
     /** The grade key's bands (not the NAT's), in their order. */
     private function bands()
