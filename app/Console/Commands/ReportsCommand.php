@@ -67,14 +67,24 @@ class ReportsCommand extends Command
 
             $chosen = $this->option('all') ? $classes : ($this->argument('class') !== null ? collect([$this->class($classes, (string) $this->argument('class'))]) : null);
 
+            // A grade graded outside KUBO has no cards to make: --all leaves its
+            // classes out, except from blank books, which are filled in by hand.
+            $outside = fn ($o) => $o->grade?->marks_in_kubo === false;
+            $leftOut = [];
+            if ($this->option('all') && ! $blank) {
+                $leftOut = $chosen->filter($outside)->map->displayName()->values()->all();
+                $chosen = $chosen->reject($outside)->values();
+            }
+
             if ($chosen === null) {
-                $rows = $classes->map(fn ($o) => ['class' => $o->displayName(), 'pupils' => $this->pupils($o)] + $this->ready($o, $term, $readiness, $files))->all();
+                $rows = $classes->map(fn ($o) => ['class' => $o->displayName(), 'pupils' => $this->pupils($o)]
+                    + ($outside($o) ? ['marks_in_kubo' => false] : $this->ready($o, $term, $readiness, $files)))->all();
                 if ($this->option('json')) {
                     return $this->json(['year' => $year->name, 'term' => $term?->name, 'classes' => $rows]);
                 }
                 $this->line("{$year->name}, ".($term?->name ?? 'no term').':');
                 foreach ($rows as $r) {
-                    $this->line(sprintf('  %-20s %3d pupils  %s', $r['class'], $r['pupils'], $this->words($r)));
+                    $this->line(sprintf('  %-20s %3d pupils  %s', $r['class'], $r['pupils'], isset($r['marks_in_kubo']) ? 'marks kept outside KUBO' : $this->words($r)));
                 }
                 if (! $rows) {
                     $this->line('  No classes in this year.');
@@ -109,7 +119,7 @@ class ReportsCommand extends Command
             }
 
             if ($this->option('json')) {
-                return $this->json(['year' => $year->name, 'term' => $book ? null : $term->name, 'kind' => $blank ? 'blank report books' : ($book ? 'report books' : ($sheet ? 'term sheets' : 'term cards')), 'folder' => $folder, 'files' => $written]);
+                return $this->json(['year' => $year->name, 'term' => $book ? null : $term->name, 'kind' => $blank ? 'blank report books' : ($book ? 'report books' : ($sheet ? 'term sheets' : 'term cards')), 'folder' => $folder, 'files' => $written] + ($leftOut ? ['left_out' => $leftOut] : []));
             }
             $this->line($book ? "{$year->name}:" : "{$year->name}, {$term->name}:");
             foreach ($written as $w) {
@@ -117,6 +127,9 @@ class ReportsCommand extends Command
                 if (! $blank && ($words = $this->words($w)) !== 'ready') {
                     $this->line("  not ready for {$term?->name}: {$words}");
                 }
+            }
+            if ($leftOut) {
+                $this->line('Left out, marks kept outside KUBO: '.implode(', ', $leftOut).'.');
             }
             $this->line("folder: {$folder}");
             $this->line('These files hold pupils\' names and marks. Keep them local and give them only to the school.');
