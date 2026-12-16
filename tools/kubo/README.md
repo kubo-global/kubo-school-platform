@@ -140,7 +140,7 @@ It names no pupils. The same checks are on the Prepare reports screen, where the
 
 - `kubo reports <school> cards "Grade 3 - A" "Term 2"` makes that class's term cards. Leave out the term for the current one.
 - `kubo reports <school> cards all` makes the cards of every class, one file per class.
-- `kubo reports <school> sheets all` makes term sheets: the term marks of a class on one page, ranked, with the mark per subject, total, average and position. A school with pre-printed report books copies from it, one sheet per class instead of one card per pupil. It is the same sheet as **Term sheet (PDF)** on the By term screen.
+- `kubo reports <school> sheets all` makes term sheets: the term marks of a class on one page, ranked, with the mark per subject, total, average and position. A school with pre-printed report books copies from it, one sheet per class instead of one card per pupil. It is the same sheet as **Term sheet (PDF)** on the By term screen. A pupil with no marks for the term is left off a sheet or a set of cards, and the output says how many, under the school year and term the files are for.
 - `kubo reports <school> books all` makes KUBO's report books, with the year per pupil. `blank-books` makes them empty, to fill in by hand.
 
 The files are the same PDFs the report screen downloads. `kubo --year "2025 - 2026" reports <school> sheets all "Term 3"` reaches back to an earlier school year, by its name as KUBO shows it.
