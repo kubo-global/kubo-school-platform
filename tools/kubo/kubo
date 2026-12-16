@@ -15,7 +15,7 @@
 #   kubo logo <school> [<file>|remove]    the school crest, on the login page and the reports
 #   kubo structure <school> [<file>]  the shape of the running school as one file; with a file:
 #                              preview every change, ask, apply (grades, subjects, classes, terms, periods, modules,
-#                              grade bands, assessment weights, staff statuses)
+#                              grade bands, assessment weights, staff statuses, timetable, expected hours)
 #   kubo staff <school> [<file>]      the staff accounts as one file (roles, archived, health access,
 #                              the staff list); with a file: preview, ask, apply. Never a password or PIN
 #   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
@@ -662,7 +662,8 @@ cmd_image() {
 # Through KUBO's own `kubo:structure`, `kubo:staff` and `kubo:rollover`: the shape
 # of the running school as one file (grades, subjects, the classes of this year
 # with their subjects and teachers, terms, periods, modules, the grade key's bands,
-# the assessment weights, the staff statuses), the staff accounts
+# the assessment weights, the staff statuses, the timetable, the expected
+# teaching hours), the staff accounts
 # as another (names, roles, archived, health access, the staff list; never a
 # password or PIN), and the end of the school year as a third (the new year, its
 # classes, where each class's pupils go; counts, never names). Without a file they print what is there now, the place to
@@ -712,7 +713,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.13.1"
+KUBO_VERSION="0.13.2"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1501,7 +1502,7 @@ deploy|<school>|true|digest|preview what changes, back up, deploy exactly the pr
 settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
-structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules, grade bands, assessment weights, staff statuses); with a file, the changes, with a receipt
+structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules, grade bands, assessment weights, staff statuses, the timetable of every class, expected teaching hours); with a file, the changes, with a receipt
 rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
 staff|<school> [<file>]|true|digest|the staff accounts as one file (names, roles, archived, health access, the staff list); with a file, the changes, with a receipt. Never a password or PIN; a new account sets its PIN at school
 photo|<school> [<file> or remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set

@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 10,
+    'todo_baseline' => 7,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -73,6 +73,8 @@ return [
         'DELETE settings/grade-band/{band}' => ['command' => 'kubo:structure'],
         'POST settings/staff-status' => ['command' => 'kubo:structure'],
         'DELETE settings/staff-status/{staffStatus}' => ['command' => 'kubo:structure'],
+        'POST timetable/{offering}' => ['command' => 'kubo:structure'],
+        'POST settings/instructional-hours' => ['command' => 'kubo:structure'],
         // Staff accounts, never a password or PIN; the subject teaching that the
         // edit page also sets is in kubo:structure.
         'POST users' => ['command' => 'kubo:staff'],
@@ -93,6 +95,7 @@ return [
         'DELETE assessment/{assessment}' => ['person' => "a teacher's marks: their judgement, about named pupils"],
         'POST assessment/*' => ['person' => "a teacher's marks: their judgement, about named pupils"],
         'POST scorebook/*' => ['person' => "a teacher's marks and attendance, about named pupils"],
+        'POST timetable/{offering}/hours' => ['person' => "the hours a class actually had and lost, a teacher's own record of the day, like attendance"],
         'POST health/*' => ['person' => 'the health records of minors'],
         'PUT health/*' => ['person' => 'the health records of minors'],
         'DELETE health/*' => ['person' => 'the health records of minors'],
@@ -109,9 +112,6 @@ return [
 
         // ---- Todo: an agent needs it, no command yet ----
         'POST settings/role-permissions/{role}' => ['todo' => 'what each role may do'],
-        'POST settings/instructional-hours' => ['todo' => 'instructional hours'],
-        'POST timetable/{offering}' => ['todo' => 'the timetable'],
-        'POST timetable/{offering}/hours' => ['todo' => 'instructional hours'],
         'POST rollover' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/promote' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/new-students' => ['command' => 'kubo:import'],
