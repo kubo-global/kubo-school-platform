@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 1,
+    'todo_baseline' => 0,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -109,7 +109,7 @@ return [
         'POST demo/*' => ['person' => 'the public demo only'],
 
         // ---- Todo: an agent needs it, no command yet ----
-        'POST settings/role-permissions/{role}' => ['todo' => 'what each role may do'],
+        'POST settings/role-permissions/{role}' => ['command' => 'kubo:roles'],
         'POST rollover' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/promote' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/new-students' => ['command' => 'kubo:import'],
