@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 6,
+    'todo_baseline' => 4,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -113,9 +113,9 @@ return [
         'POST rollover' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/promote' => ['command' => 'kubo:rollover'],
         'POST rollover/{schoolyear}/new-students' => ['command' => 'kubo:import'],
-        'POST kolibri/curricula/{slug}/install' => ['todo' => 'Kolibri curricula'],
-        'POST kolibri/mapping' => ['todo' => 'mapping Kolibri content to skills'],
-        'DELETE kolibri/mapping/{mapId}' => ['todo' => 'mapping Kolibri content to skills'],
+        'POST kolibri/curricula/{slug}/install' => ['command' => 'kubo:curriculum'],
+        'POST kolibri/mapping' => ['todo' => 'an older mapping API (by subject and topic, no skill) that no page calls: remove it in kubo-kolibri'],
+        'DELETE kolibri/mapping/{mapId}' => ['todo' => 'an older mapping API (by subject and topic, no skill) that no page calls: remove it in kubo-kolibri'],
     ],
 
     // Livewire screens, by class in app/Livewire. A screen's actions do not show
@@ -129,7 +129,7 @@ return [
         'PrepareReports' => ['person' => "a teacher's marks and remarks, about named pupils"],
         'ExerciseCreator' => ['person' => "a teacher's own exercises"],
         'StudentImport' => ['command' => 'kubo:import'],
-        'CurriculumMapper' => ['todo' => 'mapping Kolibri content to skills'],
+        'CurriculumMapper' => ['command' => 'kubo:mapping'],
         'Termreports' => ['todo' => 'report books and term cards as files'],
         'Students' => ['reads' => 'lists pupils, changes nothing'],
         'Users' => ['reads' => 'lists staff, changes nothing'],
