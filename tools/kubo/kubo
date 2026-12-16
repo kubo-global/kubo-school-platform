@@ -20,6 +20,10 @@
 #                              the staff list); with a file: preview, ask, apply. Never a password or PIN
 #   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
 #                              where each class's pupils go; with a file: preview (counts, never names), ask, apply
+#   kubo curriculum <school> [<name>] the bundled curricula; with a name: preview the install in counts, ask, install
+#   kubo mapping <school> [<file> | <subject> [<grade>] | search <words>]
+#                              which Kolibri content teaches which skill: per subject as a file; with a file:
+#                              preview, ask, apply; search finds Kolibri ids and reads only
 #   kubo import <school> [<folder or file> [<grade> <class>]]
 #                              load class lists: preview all (counts, never names), ask, import
 #   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
@@ -709,11 +713,67 @@ school_file() {
 
 cmd_structure() { school_file structure "The structure" "Change the structure of ${1:-} like this?" "$@"; }
 cmd_staff() { school_file staff "The staff" "Change the staff accounts of ${1:-} like this?" "$@"; }
+# --- curriculum and mapping (Kolibri) ---------------------------------------------
+# Through KUBO's own `kubo:curriculum` (a bundled curriculum, installed as Settings
+# does) and `kubo:mapping` (which Kolibri exercises and videos teach which skill,
+# as the mapper screen sets them).
+
+cmd_curriculum() {
+    local name="${2:-}" preview digest out
+    lookup "$1"
+    [ -n "$JSON" ] || [ -n "$name" ] || [ ! -t 1 ] || head_ "Curricula on $SCHOOL  ($TARGET)"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:curriculum "' \
+        || fail 1 "this server's KUBO has no kubo:curriculum yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -z "$name" ]; then
+        out="$(remote 'php artisan kubo:curriculum')" || fail 1 "$out"
+        say "$out"; result "$out"; return 0
+    fi
+    head_ "Install $name on $SCHOOL  ($TARGET)"
+    need_approval kubo:curriculum
+    preview="$(remote 'php artisan kubo:curriculum "$1"' "$name")" || fail 1 "$preview Nothing was changed." "kubo curriculum $SCHOOL"
+    say "$preview"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    [ -n "$digest" ] || die "the preview gave no digest; nothing was changed."
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
+    case "$preview" in *"applying changes nothing"*) say ""; say "Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
+
+    go_ahead "$digest" "Install $name on $SCHOOL?"
+    DIGEST="$digest"
+    out="$(remote 'php artisan kubo:curriculum "$1" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}' \
+        "$name" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not applied: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
+}
+
+cmd_mapping() {
+    local out
+    case "${2:-}" in
+        ""|*.json) school_file mapping "The content mapping" "Change the content of ${1:-} like this?" "$1" "${2:-}"; return ;;
+    esac
+    [ -f "$2" ] && { school_file mapping "The content mapping" "Change the content of ${1:-} like this?" "$1" "$2"; return; }
+    lookup "$1"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:mapping "' \
+        || fail 1 "this server's KUBO has no kubo:mapping yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ "$2" = search ]; then
+        [ -n "${3:-}" ] || fail 2 "usage: kubo mapping <school> search <words>"
+        out="$(remote 'php artisan kubo:mapping --search="$1"' "$3")" || fail 1 "$out"
+    else
+        out="$(remote 'php artisan kubo:mapping --subject="$1" ${2:+--grade="$2"}' "$2" "${3:-}")" || fail 1 "$out"
+    fi
+    if [ -n "$JSON" ] && [ "$2" != search ]; then
+        printf '{"school":%s,"command":"mapping","mapping":%s}\n' "$(jstr "$SCHOOL")" "$out"
+    else
+        say "$out"; [ -z "$JSON" ] || result "$out"
+    fi
+}
+
 cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new school year like this?" "$@"; }
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.13.2"
+KUBO_VERSION="0.14.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1503,6 +1563,8 @@ settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
 structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules, grade bands, assessment weights, staff statuses, the timetable of every class, expected teaching hours); with a file, the changes, with a receipt
+curriculum|<school> [<name>]|true|digest|the bundled curricula and how far each is installed; with a name, the install as a dry run in counts, then the install, with a receipt
+mapping|<school> [<file> or <subject> [<grade>] or search <words>]|true|digest|which Kolibri exercises and videos teach which skill, per subject as a file; with a file, the changes, with a receipt; search finds Kolibri ids and reads only
 rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
 staff|<school> [<file>]|true|digest|the staff accounts as one file (names, roles, archived, health access, the staff list); with a file, the changes, with a receipt. Never a password or PIN; a new account sets its PIN at school
 photo|<school> [<file> or remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
@@ -1567,6 +1629,8 @@ case "${1:-}" in
     structure) [ -z "${4:-}" ] || usage 2; cmd_structure "${2:-}" "${3:-}" ;;
     staff)  [ -z "${4:-}" ] || usage 2; cmd_staff "${2:-}" "${3:-}" ;;
     rollover) [ -z "${4:-}" ] || usage 2; cmd_rollover "${2:-}" "${3:-}" ;;
+    curriculum) [ -z "${4:-}" ] || usage 2; cmd_curriculum "${2:-}" "${3:-}" ;;
+    mapping) cmd_mapping "${2:-}" "${3:-}" "${4:-}" ;;
     import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;

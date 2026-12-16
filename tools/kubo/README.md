@@ -115,6 +115,25 @@ A school file can name both, by file name, next to it:
 - When the new year was already made on the rollover screen, its dates and terms stay as they are, and only the classes it lacks are added. A pupil already in one of its classes stays there, so running the same file a second time changes nothing.
 - New pupils go in with `kubo import <school> <lists> --year "2027-2028"`. `kubo structure <school> --year "2027-2028"` exports the new year's classes and teachers to change before it starts. A structure file names its year, so changing it needs no `--year`.
 
+## Kolibri: the curriculum and its content
+
+`kubo curriculum <school>` lists the curricula KUBO brings and how far each is installed. `kubo curriculum <school> gambia-mathematics` previews the install as Settings would run it, in counts: skills and content added, updated or already in place. The install keeps what was added at school. It does put back what was removed from a skill at school, and shows again what was set aside, if the curriculum has it. The preview says how many, so nobody is surprised.
+
+`kubo mapping <school>` shows per subject and grade how many skills have content for pupils. `kubo mapping <school> Mathematics "Grade 1" > maths-1.json` writes the skills of that grade in teaching order, each with its exercises and videos, the same as the mapper screen:
+
+```json
+{ "id": 12, "grade": "Grade 1", "name": "Counting to 20", "content": [
+  { "node": "708d0550f7cf58b49344fd07f8273952", "kind": "exercise", "title": "Count with small numbers", "shown": true, "note": null }
+] }
+```
+
+Change the file and run `kubo mapping <school> maths-1.json`. The preview lists every change in words, and only that preview is applied, with one receipt.
+
+- A skill the file leaves out stays as it is. A skill it has gets exactly the content listed. Removing an item from a skill keeps it for the other skills, as the screen does.
+- `"shown": false` sets an item aside: it stays against the skill, but pupils do not see it, and `"note"` says why. A note belongs to the item, wherever it is used.
+- A new item needs only its Kolibri id. Its title and kind come from the school's own Kolibri, so an id Kolibri does not know is refused. `kubo mapping <school> search fractions` finds exercises and videos with their ids, and changes nothing.
+- Name and grade in the file are for reading: a skill is named by its id.
+
 ## What a school still lacks
 
 `kubo readiness <school>` lists what KUBO still lacks there: a running school year, a class teacher per class, pupils, subjects, staff who cannot sign in yet, pupils' sex and birth date, and the gaps someone wrote down. `kubo status`, `kubo setup`, `kubo import` and `kubo teachers` end with the same list.
