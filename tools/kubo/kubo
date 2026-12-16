@@ -18,6 +18,8 @@
 #                              grade bands, assessment weights, staff statuses, timetable, expected hours)
 #   kubo staff <school> [<file>]      the staff accounts as one file (roles, archived, health access,
 #                              the staff list); with a file: preview, ask, apply. Never a password or PIN
+#   kubo roles <school> [<file>]      what each role may do (the Permissions tab) as one file; with a file:
+#                              preview, then apply only with --approval; someone at school keeps the key
 #   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
 #                              where each class's pupils go; with a file: preview (counts, never names), ask, apply
 #   kubo reports <school> [cards|books|blank-books <class>|all [<term>]]
@@ -706,6 +708,9 @@ school_file() {
     [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
     PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
     case "$preview" in *"applying changes nothing"*) cleanup; say ""; say "Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
+    # What each role may do is the key to every other permission: never without an approval.
+    [ "$name" != roles ] || [ -n "$APPROVAL" ] \
+        || { cleanup; fail 1 "role permissions change only with an approval. Nothing was changed." "kubo --approval <ref> roles $SCHOOL $file"; }
 
     go_ahead "$digest" "$question"
     DIGEST="$digest"
@@ -717,6 +722,7 @@ school_file() {
 
 cmd_structure() { school_file structure "The structure" "Change the structure of ${1:-} like this?" "$@"; }
 cmd_staff() { school_file staff "The staff" "Change the staff accounts of ${1:-} like this?" "$@"; }
+cmd_roles() { school_file roles "The role permissions" "Change what these roles may do on ${1:-}?" "$@"; }
 # --- curriculum and mapping (Kolibri) ---------------------------------------------
 # Through KUBO's own `kubo:curriculum` (a bundled curriculum, installed as Settings
 # does) and `kubo:mapping` (which Kolibri exercises and videos teach which skill,
@@ -829,7 +835,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.15.0"
+KUBO_VERSION="0.16.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1623,6 +1629,7 @@ reports|<school> [cards or books or blank-books, then a class or all, then a ter
 curriculum|<school> [<name>]|true|digest|the bundled curricula and how far each is installed; with a name, the install as a dry run in counts, then the install, with a receipt
 mapping|<school> [<file> or <subject> [<grade>] or search <words>]|true|digest|which Kolibri exercises and videos teach which skill, per subject as a file; with a file, the changes, with a receipt; search finds Kolibri ids and reads only
 rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
+roles|<school> [<file>]|true|digest|what each role may do (the Permissions tab) as one file; with a file, the changes per role with their active accounts, applied only with --approval and with a receipt; nobody at school losing the key to the tab
 staff|<school> [<file>]|true|digest|the staff accounts as one file (names, roles, archived, health access, the staff list); with a file, the changes, with a receipt. Never a password or PIN; a new account sets its PIN at school
 photo|<school> [<file> or remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
 logo|<school> [<file> or remove]|true|digest|the school crest, on the login page and the reports, with a receipt; without a file, what is set
@@ -1685,6 +1692,7 @@ case "${1:-}" in
     photo|logo) [ -z "${4:-}" ] || usage 2; cmd_image "$1" "${2:-}" "${3:-}" ;;
     structure) [ -z "${4:-}" ] || usage 2; cmd_structure "${2:-}" "${3:-}" ;;
     staff)  [ -z "${4:-}" ] || usage 2; cmd_staff "${2:-}" "${3:-}" ;;
+    roles)  [ -z "${4:-}" ] || usage 2; cmd_roles "${2:-}" "${3:-}" ;;
     rollover) [ -z "${4:-}" ] || usage 2; cmd_rollover "${2:-}" "${3:-}" ;;
     curriculum) [ -z "${4:-}" ] || usage 2; cmd_curriculum "${2:-}" "${3:-}" ;;
     reports) [ -z "${6:-}" ] || usage 2; cmd_reports "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
