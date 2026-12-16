@@ -71,15 +71,21 @@ class UsageCommand extends Command
             $cols = ['pupils' => 7, 'marks' => 7, 'last mark' => 11, 'registers' => 11, 'last register' => 15, 'lesson plans' => 14] + ($u['term'] ? ['empty' => 7] : []);
             $this->line('  '.str_pad('', $width).implode('', array_map(fn ($h, $w) => str_pad($h, $w, ' ', STR_PAD_LEFT), array_keys($cols), $cols)));
             foreach ($u['classes'] as $c) {
-                $cells = [$c['pupils'], $c['marks'], $day($c['last_mark']), $c['registers'], $day($c['last_register']), $c['lesson_plans']];
+                $off = ! $c['marks_in_kubo'] && $c['marks'] === 0;
+                $cells = [$c['pupils'], $off ? '-' : $c['marks'], $off ? '-' : $day($c['last_mark']), $c['registers'], $day($c['last_register']), $c['lesson_plans']];
                 if ($u['term']) {
-                    $cells[] = $c['empty_marks'];
+                    $cells[] = $c['empty_marks'] ?? '-';
                 }
                 $this->line('  '.str_pad($c['class'], $width).implode('', array_map(fn ($v, $w) => str_pad((string) $v, $w, ' ', STR_PAD_LEFT), $cells, array_values($cols))));
             }
-            if ($u['quiet']) {
+            if ($u['quiet'] || $u['marks_outside']) {
                 $this->line('');
+            }
+            if ($u['quiet']) {
                 $this->line("Nothing entered in {$n} ".($n === 1 ? 'week' : 'weeks').': '.implode(', ', $u['quiet']).'.');
+            }
+            if ($u['marks_outside']) {
+                $this->line('Marks kept outside KUBO: '.implode(', ', $u['marks_outside']).'.');
             }
         }
         $this->line('');

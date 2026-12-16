@@ -48,6 +48,7 @@ return [
         'DELETE settings/grade/{grade}' => ['command' => 'kubo:structure'],
         'POST settings/grade/{grade}/color' => ['command' => 'kubo:structure'],
         'POST settings/grade/{grade}/login' => ['command' => 'kubo:structure'],
+        'POST settings/grade/{grade}/marks' => ['command' => 'kubo:structure'],
         'POST settings/subject' => ['command' => 'kubo:structure'],
         'DELETE settings/subject/{subject}' => ['command' => 'kubo:structure'],
         'POST settings/subject/{subject}/counts-total' => ['command' => 'kubo:structure'],
