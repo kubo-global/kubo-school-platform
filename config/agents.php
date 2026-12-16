@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 2,
+    'todo_baseline' => 1,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -128,7 +128,7 @@ return [
         'ExerciseCreator' => ['person' => "a teacher's own exercises"],
         'StudentImport' => ['command' => 'kubo:import'],
         'CurriculumMapper' => ['command' => 'kubo:mapping'],
-        'Termreports' => ['todo' => 'report books and term cards as files'],
+        'Termreports' => ['command' => 'kubo:reports'],
         'Students' => ['reads' => 'lists pupils, changes nothing'],
         'Users' => ['reads' => 'lists staff, changes nothing'],
     ],

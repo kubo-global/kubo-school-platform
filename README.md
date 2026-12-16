@@ -246,7 +246,7 @@ php-fpm and nginx.
 Over Ziti, with your own ssh key, it shows a school's status, makes backups, deploys with a
 preview, sets up a fresh install, imports class lists and class teachers, changes the
 school's structure and its staff accounts from a file, moves a school on to the next school year
-from a file, installs a curriculum and maps Kolibri content to skills, and lists what a school still lacks. It runs on macOS and Linux.
+from a file, installs a curriculum and maps Kolibri content to skills, makes the term cards and report books as files, and lists what a school still lacks. It runs on macOS and Linux.
 
 ### Backups & restore
 
