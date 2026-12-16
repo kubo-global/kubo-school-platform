@@ -74,6 +74,9 @@
           <td
             class="py-4 pl-6 text-sm font-medium leading-5 text-indigo-900 whitespace-nowrap">
             {{ucFirst($student->first_name).' '.ucFirst($student->last_name)}}
+            @if ($student->archived)
+            <span class="ml-2 text-sm font-normal text-gray-500">left the school</span>
+            @endif
           </td>
           <td class="px-4 py-4 text-indigo-900">
             @if ($student->profile?->isFemale())
@@ -94,7 +97,7 @@
           </td>
           <td class="px-4 py-4 whitespace-nowrap">
             <span class="inline-flex px-2 text-xs font-semibold leading-5 text-indigo-800 bg-indigo-200 rounded-full">
-              {{ $student->grade_name }}
+              {{ $student->grade_name }}{{ $student->offering_name ? ' - '.$student->offering_name : '' }}
             </span>
           </td>
           <td class="hidden px-4 py-4 text-sm leading-5 text-gray-700 whitespace-nowrap sm:table-cell">
