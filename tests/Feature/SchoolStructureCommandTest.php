@@ -3,13 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\Assessment;
+use App\Models\AssessmentType;
 use App\Models\Enrollment;
 use App\Models\Grade;
+use App\Models\GradingScale;
 use App\Models\Offering;
 use App\Models\OperationReceipt;
 use App\Models\Period;
 use App\Models\School;
 use App\Models\Schoolyear;
+use App\Models\StaffProfile;
+use App\Models\StaffStatus;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Models\User;
@@ -227,5 +231,113 @@ class SchoolStructureCommandTest extends TestCase
         $this->assertSame(0, $this->apply(['modules' => ['health' => true]]));
         $this->assertSame(1, Offering::count());
         $this->assertSame(2, Grade::count());
+    }
+
+    /** The grade key, the assessment weights and the staff statuses, as a school has them. */
+    private function grading(): array
+    {
+        $school = School::first();
+        foreach ([['A', 80, 100, 'Excellent', null], ['B', 60, 79.99, null, null], ['C', 0, 59.99, 'Work harder', null], ['P', 50, 100, null, [1, 3]]] as $i => [$label, $min, $max, $remark, $grades]) {
+            GradingScale::create(['school_id' => $school->id, 'label' => $label, 'min_score' => $min, 'max_score' => $max, 'remark' => $remark,
+                'grade_min' => $grades[0] ?? null, 'grade_max' => $grades[1] ?? null, 'display_order' => $i + 1]);
+        }
+        GradingScale::create(['school_id' => $school->id, 'purpose' => 'nat', 'label' => 'Pass', 'min_score' => 50, 'max_score' => 100]);
+        AssessmentType::create(['school_id' => $school->id, 'name' => 'Continuous assessment', 'weight' => 0.4, 'display_order' => 1]);
+        AssessmentType::create(['school_id' => $school->id, 'name' => 'Exam', 'weight' => 0.6, 'default_max_score' => 100, 'display_order' => 2]);
+        $contract = StaffStatus::create(['school_id' => $school->id, 'label' => 'Contract', 'description' => 'On a yearly contract', 'display_order' => 1]);
+        StaffStatus::create(['school_id' => $school->id, 'label' => 'Volunteer', 'display_order' => 2]);
+        StaffProfile::create(['user_id' => $this->aji->id, 'staff_status_id' => $contract->id]);
+
+        return ['contract' => $contract];
+    }
+
+    #[Test]
+    public function grade_bands_weights_and_staff_statuses_export_and_read_back(): void
+    {
+        $this->grading();
+        $file = $this->export();
+
+        $this->assertSame([
+            ['label' => 'A', 'min' => 80, 'max' => 100, 'remark' => 'Excellent', 'grades' => null],
+            ['label' => 'B', 'min' => 60, 'max' => 79.99, 'remark' => null, 'grades' => null],
+            ['label' => 'C', 'min' => 0, 'max' => 59.99, 'remark' => 'Work harder', 'grades' => null],
+            ['label' => 'P', 'min' => 50, 'max' => 100, 'remark' => null, 'grades' => [1, 3]],
+        ], $file['grade_bands'], 'the NAT band is not part of the grade key');
+        $this->assertSame([['name' => 'Continuous assessment', 'weight' => 40, 'max_score' => null], ['name' => 'Exam', 'weight' => 60, 'max_score' => 100]], $file['assessment_types']);
+        $this->assertSame([['label' => 'Contract', 'description' => 'On a yearly contract'], ['label' => 'Volunteer', 'description' => null]], $file['staff_statuses']);
+
+        [$code, $out] = $this->preview($file);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('applying changes nothing', $out);
+    }
+
+    #[Test]
+    public function grade_bands_weights_and_staff_statuses_change_with_a_receipt(): void
+    {
+        ['contract' => $contract] = $this->grading();
+        $file = ['grade_bands' => [
+            ['label' => 'A', 'min' => 75, 'max' => 100, 'remark' => 'Excellent', 'grades' => null],
+            ['label' => 'B', 'min' => 50, 'max' => 74.99, 'remark' => 'Good', 'grades' => null],
+            ['label' => 'F', 'min' => 0, 'max' => 49.99, 'remark' => null, 'grades' => null],
+            ['label' => 'P', 'min' => 50, 'max' => 100, 'remark' => null, 'grades' => [1, 3]],
+        ], 'assessment_types' => [
+            ['name' => 'Exam', 'weight' => 70, 'max_score' => 50],
+            ['name' => 'Continuous assessment', 'weight' => 30, 'max_score' => null],
+        ], 'staff_statuses' => [
+            ['label' => 'Temporary', 'was' => 'Contract', 'description' => null],
+            ['label' => 'Permanent', 'description' => 'Appointed by the ministry'],
+        ]];
+
+        [, $out] = $this->preview($file);
+        $this->assertStringContainsString('Grade band A for every grade: 80 to 100, Excellent becomes 75 to 100, Excellent', $out);
+        $this->assertStringContainsString('Add grade band F for every grade: 0 to 49.99', $out);
+        $this->assertStringContainsString('Remove grade band C for every grade: 0 to 59.99, Work harder', $out);
+        $this->assertStringContainsString('Exam: weight 60% becomes 70%', $out);
+        $this->assertStringContainsString('Exam: highest mark 100 becomes 50', $out);
+        $this->assertStringContainsString('The assessment types in a new order: Exam, Continuous assessment', $out);
+        $this->assertStringContainsString('Rename staff status Contract to Temporary', $out);
+        $this->assertStringContainsString('Remove staff status Volunteer', $out);
+        $this->assertStringContainsString('Add staff status Permanent: Appointed by the ministry', $out);
+
+        $this->assertSame(0, $this->apply($file));
+        $school = School::first();
+        $this->assertSame('B', GradingScale::resolve($school, 60.0)->label);
+        $this->assertSame('F', GradingScale::resolve($school, 40.0)->label);
+        $this->assertSame('P', GradingScale::resolve($school, 60.0, 2)->label);
+        $this->assertSame(1, GradingScale::where('purpose', 'nat')->count(), 'the NAT band stays');
+        $this->assertEqualsWithDelta(0.7, (float) AssessmentType::where('name', 'Exam')->value('weight'), 0.0001);
+        $this->assertSame($contract->id, StaffProfile::where('user_id', $this->aji->id)->value('staff_status_id'), 'a rename keeps the staff on it');
+        $this->assertSame('Temporary', $contract->fresh()->label);
+        $this->assertSame(['Temporary', 'Permanent'], StaffStatus::orderBy('display_order')->pluck('label')->all());
+        $this->assertSame(1, OperationReceipt::where('operation', 'school.structure')->count());
+
+        $again = $this->export();
+        $this->assertSame($file['assessment_types'], $again['assessment_types']);
+        [, $out] = $this->preview($again);
+        $this->assertStringContainsString('applying changes nothing', $out);
+    }
+
+    #[Test]
+    public function overlapping_bands_and_weights_that_miss_100_are_refused(): void
+    {
+        $this->grading();
+        $bands = $this->export()['grade_bands'];
+
+        $overlap = $bands;
+        $overlap[1]['max'] = 85;
+        [$code, $out] = $this->preview(['grade_bands' => $overlap]);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('Grade bands A (80-100) and B (60-85) overlap for every grade', $out);
+
+        $ranges = $bands;
+        $ranges[] = ['label' => 'Q', 'min' => 0, 'max' => 49, 'remark' => null, 'grades' => [3, 6]];
+        $this->assertStringContainsString('Grades 1-3 and 3-6 overlap', $this->preview(['grade_bands' => $ranges])[1]);
+
+        $this->assertStringContainsString('add up to 90%', $this->preview(['assessment_types' => [
+            ['name' => 'Exam', 'weight' => 50, 'max_score' => 100], ['name' => 'Continuous assessment', 'weight' => 40, 'max_score' => null]]])[1]);
+        $this->assertStringContainsString('not which types there are', $this->preview(['assessment_types' => [
+            ['name' => 'Exam', 'weight' => 100, 'max_score' => 100]]])[1]);
+        $this->assertStringContainsString('no staff status Retired to rename', $this->preview(['staff_statuses' => [['label' => 'Gone', 'was' => 'Retired']]])[1]);
+        $this->assertSame(4, GradingScale::whereNull('purpose')->count());
     }
 }

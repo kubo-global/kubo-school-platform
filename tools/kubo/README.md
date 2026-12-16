@@ -73,13 +73,16 @@ A school file can name both, by file name, next to it:
 
 ## The shape of a running school
 
-`kubo structure <school> > albreda.json` writes the school's shape as one file: its grades, subjects, the classes of this school year with their subjects, teachers, principal teacher and subject teachers, the terms with their dates and locks, the periods of the day and the modules. Change the file and run `kubo structure <school> albreda.json`. The preview lists every change in words, and only that preview is applied, with one receipt. An agent works the same way: export, change, preview, and wait for a yes.
+`kubo structure <school> > albreda.json` writes the school's shape as one file: its grades, subjects, the classes of this school year with their subjects, teachers, principal teacher and subject teachers, the terms with their dates and locks, the periods of the day, the modules, the grade key of the reports, the weights of the assessment types and the staff statuses. Change the file and run `kubo structure <school> albreda.json`. The preview lists every change in words, and only that preview is applied, with one receipt. An agent works the same way: export, change, preview, and wait for a yes.
 
 - A part the file leaves out stays as it is, so a file with only `"modules"` changes only the modules. A part it has is the whole of it: a class missing from `"classes"` is removed.
 - Removing is refused wherever it would take something with it: a class with pupils, marks, lesson plans or attendance, a subject with marks, plans or topics, a grade with classes in any year. A period's timetable lessons go with it, and the preview says how many.
 - A class is renamed with `"was"`: `{"grade": "Grade 1", "name": "Blue", "was": "A"}` keeps its pupils.
 - Teachers are named "First Last". When two staff share a name, the export writes "First Last #12", and the file must too. An archived teacher who is still on a class is always written with the id. A teacher needs an account first (`kubo teachers` or `kubo staff`).
 - Terms change their dates and locks here. Which terms there are is the rollover's work (`kubo rollover`).
+- `"grade_bands"` is the grade key on the reports: each band a label, a min and max score, a remark, and `"grades": null` for every grade or `[1, 3]` for grades 1 to 3 only. Bands a mark could fall into twice are refused, as are grade ranges that overlap. The NAT's pass marks are not part of it.
+- `"assessment_types"` sets each type's weight, as a whole percentage, and its highest mark (`null` for none). The weights must add up to 100, because every term total is made from them. Which types there are does not change here.
+- `"staff_statuses"` are the statuses of the staff list, with a description. A status is renamed with `"was"`, and the staff on it keep it. Removing a status takes it off the staff who have it, and the preview says how many.
 - Without `--year`, the export is of the year running now. `--year "2027-2028"` exports another, such as the next one after a rollover.
 
 ## The staff accounts

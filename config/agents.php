@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 16,
+    'todo_baseline' => 10,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -67,6 +67,12 @@ return [
         'POST settings/period' => ['command' => 'kubo:structure'],
         'DELETE settings/period/{period}' => ['command' => 'kubo:structure'],
         'POST settings/modules/{slug}' => ['command' => 'kubo:structure'],
+        'POST settings/assessment-type/{assessmentType}' => ['command' => 'kubo:structure'],
+        'POST settings/grade-band' => ['command' => 'kubo:structure'],
+        'POST settings/grade-band/{band}' => ['command' => 'kubo:structure'],
+        'DELETE settings/grade-band/{band}' => ['command' => 'kubo:structure'],
+        'POST settings/staff-status' => ['command' => 'kubo:structure'],
+        'DELETE settings/staff-status/{staffStatus}' => ['command' => 'kubo:structure'],
         // Staff accounts, never a password or PIN; the subject teaching that the
         // edit page also sets is in kubo:structure.
         'POST users' => ['command' => 'kubo:staff'],
@@ -102,12 +108,6 @@ return [
         'POST demo/*' => ['person' => 'the public demo only'],
 
         // ---- Todo: an agent needs it, no command yet ----
-        'POST settings/assessment-type/{assessmentType}' => ['todo' => 'assessment types (kubo:structure)'],
-        'POST settings/grade-band' => ['todo' => 'grade bands (kubo:structure)'],
-        'POST settings/grade-band/{band}' => ['todo' => 'grade bands (kubo:structure)'],
-        'DELETE settings/grade-band/{band}' => ['todo' => 'grade bands (kubo:structure)'],
-        'POST settings/staff-status' => ['todo' => 'staff statuses (kubo:structure)'],
-        'DELETE settings/staff-status/{staffStatus}' => ['todo' => 'staff statuses (kubo:structure)'],
         'POST settings/role-permissions/{role}' => ['todo' => 'what each role may do'],
         'POST settings/instructional-hours' => ['todo' => 'instructional hours'],
         'POST timetable/{offering}' => ['todo' => 'the timetable'],

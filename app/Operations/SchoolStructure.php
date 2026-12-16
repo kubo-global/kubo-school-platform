@@ -2,12 +2,16 @@
 
 namespace App\Operations;
 
+use App\Models\AssessmentType;
 use App\Models\Grade;
+use App\Models\GradingScale;
 use App\Models\Offering;
 use App\Models\OperationReceipt;
 use App\Models\Period;
 use App\Models\School;
 use App\Models\Schoolyear;
+use App\Models\StaffProfile;
+use App\Models\StaffStatus;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Models\User;
@@ -20,7 +24,9 @@ use RuntimeException;
 /**
  * The shape of a running school as one file: its grades, subjects, the classes of
  * this school year (or another, by name) with their subjects and teachers, the
- * terms, the periods of the day and the modules. The same rules as Settings, for an agent or a script.
+ * terms, the periods of the day, the modules, the grade bands of the report's
+ * grade key, the weights of the assessment types and the staff statuses. The same
+ * rules as Settings, for an agent or a script.
  *
  *   export()                   the shape now, as the file would hold it
  *   preview($file)             every change in words, and a digest; writes nothing
@@ -36,7 +42,7 @@ class SchoolStructure
 {
     public const OPERATION = 'school.structure';
 
-    public const SECTIONS = ['grades', 'subjects', 'classes', 'terms', 'periods', 'modules'];
+    public const SECTIONS = ['grades', 'subjects', 'classes', 'terms', 'periods', 'modules', 'grade_bands', 'assessment_types', 'staff_statuses'];
 
     /** Who can teach a class, as kubo:teachers counts them. */
     private const STAFF = ['teacher', 'headmaster', 'admin', 'assistant_coordinator'];
@@ -111,6 +117,11 @@ class SchoolStructure
             'terms' => $this->terms()->map(fn ($t) => ['name' => $t->name, 'start' => $t->start->format('Y-m-d'), 'end' => $t->end->format('Y-m-d'), 'locked' => $t->locked_at !== null])->all(),
             'periods' => Period::ordered($this->school->id)->get()->map(fn ($p) => ['label' => $p->label, 'start' => $p->start_time ? substr($p->start_time, 0, 5) : null, 'end' => $p->end_time ? substr($p->end_time, 0, 5) : null, 'break' => (bool) $p->is_break])->all(),
             'modules' => (object) $modules,
+            'grade_bands' => $this->bands()->map(fn ($b) => ['label' => $b->label, 'min' => $this->number($b->min_score), 'max' => $this->number($b->max_score),
+                'remark' => $b->remark === '' ? null : $b->remark, 'grades' => $b->grade_min === null ? null : [(int) $b->grade_min, (int) $b->grade_max]])->all(),
+            'assessment_types' => $this->assessmentTypes()->map(fn ($t) => ['name' => $t->name, 'weight' => (int) round((float) $t->weight * 100),
+                'max_score' => $t->default_max_score === null ? null : (int) $t->default_max_score])->all(),
+            'staff_statuses' => StaffStatus::orderBy('display_order')->orderBy('id')->get()->map(fn ($s) => ['label' => $s->label, 'description' => $s->description === '' ? null : $s->description])->all(),
         ];
     }
 
@@ -139,6 +150,15 @@ class SchoolStructure
         }
         if (isset($want['periods'])) {
             $changes = array_merge($changes, $this->periodChanges($now['periods'], $want['periods']));
+        }
+        if (isset($want['grade_bands'])) {
+            $changes = array_merge($changes, $this->bandChanges($now['grade_bands'], $want['grade_bands']));
+        }
+        if (isset($want['assessment_types'])) {
+            $changes = array_merge($changes, $this->assessmentTypeChanges($now['assessment_types'], $want['assessment_types']));
+        }
+        if (isset($want['staff_statuses'])) {
+            $changes = array_merge($changes, $this->staffStatusChanges($now['staff_statuses'], $want['staff_statuses']));
         }
         if (isset($want['modules'])) {
             foreach ($want['modules'] as $slug => $on) {
@@ -282,7 +302,102 @@ class SchoolStructure
             }
         }
 
+        if (array_key_exists('grade_bands', $file)) {
+            $want['grade_bands'] = $this->normaliseBands($list('grade_bands'), $text);
+        }
+
+        if (array_key_exists('assessment_types', $file)) {
+            $want['assessment_types'] = array_map(function ($t) use ($text) {
+                $name = $text($t['name'] ?? null, 'An assessment type');
+                $weight = $t['weight'] ?? null;
+                if (! is_int($weight) || $weight < 0 || $weight > 100) {
+                    throw new InvalidArgumentException("The weight of {$name} is a whole percentage from 0 to 100.");
+                }
+                $max = $t['max_score'] ?? null;
+                if ($max !== null && (! is_int($max) || $max < 1 || $max > 1000)) {
+                    throw new InvalidArgumentException("The highest mark of {$name} is a whole number from 1 to 1000, or null.");
+                }
+
+                return ['name' => $name, 'weight' => $weight, 'max_score' => $max];
+            }, $list('assessment_types'));
+            $names = fn ($rows) => collect($rows)->pluck('name')->map(fn ($n) => mb_strtolower($n))->sort()->values()->all();
+            if ($names($want['assessment_types']) !== $names($now['assessment_types'])) {
+                throw new InvalidArgumentException('The assessment types are '.(implode(', ', array_column($now['assessment_types'], 'name')) ?: 'none').': their weights and highest marks change here, not which types there are.');
+            }
+            $sum = array_sum(array_column($want['assessment_types'], 'weight'));
+            if ($want['assessment_types'] && $sum !== 100) {
+                throw new InvalidArgumentException("The weights add up to {$sum}%, not 100%: every term total would be wrong.");
+            }
+        }
+
+        if (array_key_exists('staff_statuses', $file)) {
+            $want['staff_statuses'] = array_map(function ($s) use ($text) {
+                $description = $s['description'] ?? null;
+                if ($description !== null && (! is_string($description) || mb_strlen(trim($description)) > 100)) {
+                    throw new InvalidArgumentException('A staff status has a description of at most 100 characters, or null.');
+                }
+                $out = ['label' => $text($s['label'] ?? null, 'A staff status', 20), 'description' => $description === null || trim($description) === '' ? null : trim($description)];
+                if (array_key_exists('was', $s)) {
+                    $out['was'] = $text($s['was'], 'The old label of a staff status', 20);
+                }
+
+                return $out;
+            }, $list('staff_statuses'));
+            $unique(array_column($want['staff_statuses'], 'label'), 'A staff status is');
+            $have = $this->byName($now['staff_statuses'], 'label');
+            foreach ($want['staff_statuses'] as $st) {
+                if (isset($st['was']) && ! isset($have[mb_strtolower($st['was'])])) {
+                    throw new InvalidArgumentException("There is no staff status {$st['was']} to rename.");
+                }
+            }
+        }
+
         return $want;
+    }
+
+    /** Grade bands checked as Settings checks them: no two that a mark could both fall in. */
+    private function normaliseBands(array $rows, callable $text): array
+    {
+        $bands = [];
+        foreach ($rows as $b) {
+            $label = $text($b['label'] ?? null, 'A grade band', 20);
+            foreach (['min', 'max'] as $k) {
+                if (! is_int($b[$k] ?? null) && ! is_float($b[$k] ?? null) || $b[$k] < 0 || $b[$k] > 100) {
+                    throw new InvalidArgumentException("Grade band {$label} needs a {$k} score from 0 to 100.");
+                }
+            }
+            if ($b['max'] < $b['min']) {
+                throw new InvalidArgumentException("Grade band {$label} has a max below its min.");
+            }
+            $remark = $b['remark'] ?? null;
+            if ($remark !== null && (! is_string($remark) || mb_strlen(trim($remark)) > 60)) {
+                throw new InvalidArgumentException("The remark of grade band {$label} is at most 60 characters, or null.");
+            }
+            $grades = $b['grades'] ?? null;
+            if ($grades !== null && (! is_array($grades) || count($grades) !== 2 || ! is_int($grades[0] ?? null) || ! is_int($grades[1] ?? null)
+                || $grades[0] < 1 || $grades[1] > 20 || $grades[0] > $grades[1])) {
+                throw new InvalidArgumentException("Grade band {$label}: \"grades\" is null (every grade) or [first, last], grade numbers from 1 to 20.");
+            }
+            $bands[] = ['label' => $label, 'min' => $this->number($b['min']), 'max' => $this->number($b['max']),
+                'remark' => $remark === null || trim($remark) === '' ? null : trim($remark), 'grades' => $grades];
+        }
+
+        foreach ($bands as $i => $a) {
+            foreach (array_slice($bands, $i + 1) as $b) {
+                $same = $a['grades'] === $b['grades'];
+                if (! $same && $a['grades'] !== null && $b['grades'] !== null && $a['grades'][0] <= $b['grades'][1] && $b['grades'][0] <= $a['grades'][1]) {
+                    throw new InvalidArgumentException("Grades {$a['grades'][0]}-{$a['grades'][1]} and {$b['grades'][0]}-{$b['grades'][1]} overlap. Grade ranges must not overlap.");
+                }
+                if ($same && $a['min'] <= $b['max'] && $b['min'] <= $a['max']) {
+                    throw new InvalidArgumentException("Grade bands {$a['label']} ({$a['min']}-{$a['max']}) and {$b['label']} ({$b['min']}-{$b['max']}) overlap for ".$this->gradesWords($a['grades']).'.');
+                }
+                if ($same && mb_strtolower($a['label']) === mb_strtolower($b['label'])) {
+                    throw new InvalidArgumentException("Grade band {$a['label']} is named twice for ".$this->gradesWords($a['grades']).'.');
+                }
+            }
+        }
+
+        return $bands;
     }
 
     // ---- What changes, section by section ----------------------------------------------
@@ -501,6 +616,96 @@ class SchoolStructure
         return $out;
     }
 
+    private function bandChanges(array $now, array $want): array
+    {
+        $out = [];
+        $key = fn ($b) => json_encode($b['grades']).'|'.mb_strtolower($b['label']);
+        $words = fn ($b) => "{$b['min']} to {$b['max']}".($b['remark'] !== null ? ", {$b['remark']}" : '');
+        $have = [];
+        foreach ($now as $b) {
+            $have[$key($b)] = $b;
+        }
+        $kept = [];
+        foreach ($want as $b) {
+            $o = $have[$key($b)] ?? null;
+            $name = "grade band {$b['label']} for ".$this->gradesWords($b['grades']);
+            if (! $o) {
+                $out[] = "Add {$name}: ".$words($b);
+            } else {
+                $kept[$key($b)] = true;
+                if ($words($o) !== $words($b)) {
+                    $out[] = ucfirst($name).': '.$words($o).' becomes '.$words($b);
+                }
+            }
+        }
+        foreach ($now as $b) {
+            if (! isset($kept[$key($b)])) {
+                $out[] = "Remove grade band {$b['label']} for ".$this->gradesWords($b['grades']).': '.$words($b);
+            }
+        }
+        $order = fn ($rows) => array_values(array_filter(array_map($key, $rows), fn ($k) => isset($kept[$k])));
+        if ($order($now) !== $order($want)) {
+            $out[] = 'The grade bands in a new order: '.implode(', ', array_column($want, 'label'));
+        }
+
+        return $out;
+    }
+
+    private function assessmentTypeChanges(array $now, array $want): array
+    {
+        $out = [];
+        $have = $this->byName($now, 'name');
+        foreach ($want as $t) {
+            $o = $have[mb_strtolower($t['name'])];
+            if ($o['weight'] !== $t['weight']) {
+                $out[] = "{$t['name']}: weight {$o['weight']}% becomes {$t['weight']}%";
+            }
+            if ($o['max_score'] !== $t['max_score']) {
+                $out[] = "{$t['name']}: highest mark ".($o['max_score'] ?? 'none').' becomes '.($t['max_score'] ?? 'none');
+            }
+        }
+        if (array_map('mb_strtolower', array_column($now, 'name')) !== array_map('mb_strtolower', array_column($want, 'name'))) {
+            $out[] = 'The assessment types in a new order: '.implode(', ', array_column($want, 'name'));
+        }
+
+        return $out;
+    }
+
+    private function staffStatusChanges(array $now, array $want): array
+    {
+        $out = [];
+        $have = $this->byName($now, 'label');
+        $kept = [];
+        foreach ($want as $s) {
+            $from = mb_strtolower($s['was'] ?? $s['label']);
+            $o = $have[$from] ?? null;
+            if (! $o) {
+                $out[] = "Add staff status {$s['label']}".($s['description'] !== null ? ": {$s['description']}" : '');
+
+                continue;
+            }
+            $kept[$from] = true;
+            if ($o['label'] !== $s['label']) {
+                $out[] = "Rename staff status {$o['label']} to {$s['label']}";
+            }
+            if ($o['description'] !== $s['description']) {
+                $out[] = "Staff status {$s['label']}: ".($s['description'] === null ? 'description cleared' : "description \"{$s['description']}\"");
+            }
+        }
+        foreach ($now as $s) {
+            if (! isset($kept[mb_strtolower($s['label'])])) {
+                $n = StaffProfile::where('staff_status_id', StaffStatus::where('label', $s['label'])->value('id'))->count();
+                $out[] = "Remove staff status {$s['label']}".($n ? " ({$n} on the staff list lose it)" : '');
+            }
+        }
+        $order = fn ($rows, $k) => array_values(array_filter(array_map(fn ($r) => mb_strtolower($r[$k] ?? $r['label']), $rows), fn ($l) => isset($kept[$l])));
+        if ($order($now, 'label') !== $order($want, 'was')) {
+            $out[] = 'The staff statuses in a new order: '.implode(', ', array_column($want, 'label'));
+        }
+
+        return $out;
+    }
+
     // ---- Apply ------------------------------------------------------------------------
 
     public function apply(array $file, string $digest, ?string $actor = null, ?string $approval = null): OperationReceipt
@@ -538,6 +743,16 @@ class SchoolStructure
             }
             if (isset($want['periods'])) {
                 $this->applyPeriods($want['periods']);
+            }
+            if (isset($want['grade_bands'])) {
+                $this->applyBands($want['grade_bands']);
+            }
+            foreach ($want['assessment_types'] ?? [] as $i => $t) {
+                $this->assessmentTypes()->first(fn ($a) => mb_strtolower($a->name) === mb_strtolower($t['name']))
+                    ->update(['weight' => $t['weight'] / 100, 'default_max_score' => $t['max_score'], 'display_order' => $i + 1]);
+            }
+            if (isset($want['staff_statuses'])) {
+                $this->applyStaffStatuses($want['staff_statuses']);
             }
             foreach ($want['modules'] ?? [] as $slug => $on) {
                 Registry::setEnabled($slug, $on);
@@ -630,7 +845,60 @@ class SchoolStructure
         Period::ordered($this->school->id)->whereNotIn('id', $keep)->get()->each->delete();
     }
 
+    private function applyBands(array $want): void
+    {
+        $keep = [];
+        foreach (array_values($want) as $i => $b) {
+            $band = $this->bands()->first(fn ($o) => mb_strtolower($o->label) === mb_strtolower($b['label'])
+                && ($o->grade_min === null ? null : [(int) $o->grade_min, (int) $o->grade_max]) === $b['grades'])
+                ?? new GradingScale(['school_id' => $this->school->id, 'purpose' => null]);
+            $band->fill(['label' => $b['label'], 'min_score' => $b['min'], 'max_score' => $b['max'], 'remark' => $b['remark'],
+                'grade_min' => $b['grades'][0] ?? null, 'grade_max' => $b['grades'][1] ?? null, 'display_order' => $i + 1])->save();
+            $keep[] = $band->id;
+        }
+        $this->bands()->whereNotIn('id', $keep)->each->delete();
+    }
+
+    private function applyStaffStatuses(array $want): void
+    {
+        $all = StaffStatus::all();
+        $find = fn (string $label) => $all->first(fn ($s) => mb_strtolower($s->label) === mb_strtolower($label));
+        $keep = [];
+        foreach (array_values($want) as $i => $w) {
+            $status = $find($w['was'] ?? $w['label']) ?? new StaffStatus(['school_id' => $this->school->id]);
+            $status->fill(['label' => $w['label'], 'description' => $w['description'], 'display_order' => $i + 1])->save();
+            $keep[] = $status->id;
+        }
+        // Staff on a removed status keep their record; the link empties, as in Settings.
+        StaffStatus::whereNotIn('id', $keep)->get()->each->delete();
+    }
+
     // ---- Helpers ---------------------------------------------------------------------
+
+    /** The grade key's bands (not the NAT's), in their order. */
+    private function bands()
+    {
+        return GradingScale::where('school_id', $this->school->id)->whereNull('purpose')
+            ->orderBy('display_order')->orderByDesc('min_score')->get();
+    }
+
+    private function assessmentTypes()
+    {
+        return AssessmentType::where('school_id', $this->school->id)->orderBy('display_order')->orderBy('id')->get();
+    }
+
+    /** 80 rather than 80.0 or "80.00". */
+    private function number(mixed $n): int|float
+    {
+        $f = round((float) $n, 2);
+
+        return floor($f) === $f ? (int) $f : $f;
+    }
+
+    private function gradesWords(?array $grades): string
+    {
+        return $grades === null ? 'every grade' : "grades {$grades[0]} to {$grades[1]}";
+    }
 
     private function offerings()
     {
