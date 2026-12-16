@@ -20,6 +20,9 @@
 #                              the staff list); with a file: preview, ask, apply. Never a password or PIN
 #   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
 #                              where each class's pupils go; with a file: preview (counts, never names), ask, apply
+#   kubo reports <school> [cards|books|blank-books <class>|all [<term>]]
+#                              how ready each class is for its term cards; with a class (or all), its term
+#                              cards or report books as PDF files, copied to ~/kubo-reports and removed from the server
 #   kubo curriculum <school> [<name>] the bundled curricula; with a name: preview the install in counts, ask, install
 #   kubo mapping <school> [<file> | <subject> [<grade>] | search <words>]
 #                              which Kolibri content teaches which skill: per subject as a file; with a file:
@@ -61,6 +64,7 @@ if [ -z "$KUBO_SCHOOLS" ]; then
     done
 fi
 BACKUP_DIR="${KUBO_BACKUP_DIR:-$HOME/kubo-backups}"
+REPORTS_DIR="${KUBO_REPORTS_DIR:-$HOME/kubo-reports}"
 # One login per server, reused for 10 minutes: a password (or a key passphrase)
 # is asked once, not for every step of a deploy.
 SSH_OPTS="-o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=$HOME/.ssh/kubo-%C -o ControlPersist=10m"
@@ -769,11 +773,63 @@ cmd_mapping() {
     fi
 }
 
+# --- reports ------------------------------------------------------------------------
+# Term cards and report books as PDF files, through KUBO's own `kubo:reports`. They
+# hold pupils' names and marks, so they come to this machine only, in a folder
+# outside every repo, and are removed from the server once copied. Making them
+# changes nothing, so there is no preview to approve.
+
+cmd_reports() {
+    local what="${2:-}" class="${3:-}" term="${4:-}" all="" book="" blank="" stamp folder local_dir out
+    lookup "$1"
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:reports "' \
+        || fail 1 "this server's KUBO has no kubo:reports yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -z "$what" ]; then
+        head_ "Reports on $SCHOOL  ($TARGET)"
+        out="$(remote 'php artisan kubo:reports ${1:+--year="$1"} ${2:+--json}' "$YEAR" "$JSON")" || fail 1 "$out"
+        if [ -n "$JSON" ]; then printf '{"school":%s,"command":"reports","reports":%s}\n' "$(jstr "$SCHOOL")" "$out"; else say "$out"; fi
+        return 0
+    fi
+    case "$what" in
+        cards) ;;
+        books) book=1 ;;
+        blank-books) book=1; blank=1 ;;
+        *) fail 2 "usage: kubo reports <school> [cards|books|blank-books <class>|all [<term>]]" "kubo reports $SCHOOL" ;;
+    esac
+    [ -n "$class" ] || fail 2 "usage: kubo reports <school> $what <class>|all" "kubo reports $SCHOOL"
+    [ "$class" != all ] || { all=1; class=""; }
+    [ -z "$book" ] || [ -z "$term" ] || fail 2 "report books hold the whole year; leave out the term."
+
+    head_ "Reports on $SCHOOL  ($TARGET)"
+    stamp="$(date +%Y-%m-%d-%H%M%S)"
+    out="$(remote 'php artisan kubo:reports ${2:+"$2"} ${3:+--all} ${4:+--term="$4"} ${5:+--book} ${6:+--blank} ${7:+--year="$7"} ${8:+--json} --out="$HOME/kubo-reports/$1"; rc=$?; [ $rc = 0 ] || rm -rf "$HOME/kubo-reports/$1"; exit $rc' \
+        "$stamp" "$class" "$all" "$term" "$book" "$blank" "$YEAR" "$JSON")" || fail 1 "$out"
+    if [ -n "$JSON" ]; then
+        folder="$(printf '%s' "$out" | sed -n 's/.*"folder":"\([^"]*\)".*/\1/p')"
+    else
+        folder="$(printf '%s\n' "$out" | awk '/^folder: / {sub(/^folder: /, ""); print}')"
+    fi
+    [ -n "$folder" ] || fail 1 "the server named no folder: $out"
+    local_dir="$REPORTS_DIR/$SCHOOL"
+    mkdir -p "$local_dir" && chmod 700 "$REPORTS_DIR" "$local_dir"
+    scp -q -r $SSH_OPTS "$TARGET:$folder" "$local_dir/" \
+        || fail 1 "the files are on the server ($folder) but copying them here failed."
+    remote 'rm -rf "$HOME/kubo-reports/$1"; rmdir "$HOME/kubo-reports" 2>/dev/null; true' "$stamp"
+    out="$(printf '%s\n' "$out" | sed "s#$folder#$local_dir/$stamp#g")"
+    if [ -n "$JSON" ]; then
+        printf '{"school":%s,"command":"reports","reports":%s}\n' "$(jstr "$SCHOOL")" "$out"
+    else
+        say "$out"
+        say "Copied to this machine and removed from the server."
+    fi
+}
+
 cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new school year like this?" "$@"; }
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.14.0"
+KUBO_VERSION="0.15.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1563,6 +1619,7 @@ settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
 structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules, grade bands, assessment weights, staff statuses, the timetable of every class, expected teaching hours); with a file, the changes, with a receipt
+reports|<school> [cards or books or blank-books, then a class or all, then a term]|false|no|how ready each class is for its term cards; with a class or all, the term cards or report books as PDF files, copied to this machine and removed from the server (they hold pupil data)
 curriculum|<school> [<name>]|true|digest|the bundled curricula and how far each is installed; with a name, the install as a dry run in counts, then the install, with a receipt
 mapping|<school> [<file> or <subject> [<grade>] or search <words>]|true|digest|which Kolibri exercises and videos teach which skill, per subject as a file; with a file, the changes, with a receipt; search finds Kolibri ids and reads only
 rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
@@ -1630,6 +1687,7 @@ case "${1:-}" in
     staff)  [ -z "${4:-}" ] || usage 2; cmd_staff "${2:-}" "${3:-}" ;;
     rollover) [ -z "${4:-}" ] || usage 2; cmd_rollover "${2:-}" "${3:-}" ;;
     curriculum) [ -z "${4:-}" ] || usage 2; cmd_curriculum "${2:-}" "${3:-}" ;;
+    reports) [ -z "${6:-}" ] || usage 2; cmd_reports "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     mapping) cmd_mapping "${2:-}" "${3:-}" "${4:-}" ;;
     import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
