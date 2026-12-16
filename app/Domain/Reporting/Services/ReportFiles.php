@@ -8,12 +8,14 @@ use App\Http\Controllers\NewInterfaceControllers\AttendanceController;
 use App\Models\Enrollment;
 use App\Models\Offering;
 use App\Models\School;
+use App\Models\SchoolConfig;
 use App\Models\Term;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 
 /**
- * The printed reports: term cards (A5, in the school's own layout) and report
- * books (A4 landscape, the year per pupil). One place builds them, so the
+ * The printed reports: term cards (A5, in the school's own layout), term sheets
+ * (A4, a class's term marks on one page, to copy into pre-printed report books)
+ * and report books (A4 landscape, the year per pupil). One place builds them, so the
  * download on screen and kubo:reports give the same file.
  *
  * Each builder returns [the PDF, its file name, how many pupils it holds].
@@ -115,6 +117,70 @@ class ReportFiles
         $pdf = PDF::loadView($view, ['reports' => $reports] + $extra)->setPaper('a5');
 
         return [$pdf, $offering->displayName() . '-results.pdf', $reports->count()];
+    }
+
+    /**
+     * A class's term on one sheet: each pupil's term mark per subject, total,
+     * average and position, ranked, in the layout of the result sheet. The same
+     * marks as the By term view and the cards; schools with pre-printed report
+     * books copy from it. Pupils without marks are not ranked, as on the cards.
+     */
+    public function classTermSheet(Offering $offering, Term $term): array
+    {
+        $offering->load('grade', 'schoolyear', 'principal');
+        $school = $this->resolveSchool();
+        $analysis = app(ResultAnalysis::class);
+        $display = $analysis->subjects($offering, $term);
+        $counting = $display->filter(fn ($s) => $s->countsTowardTotalResolved())->values();
+
+        $rows = (new PositionService())->rankedReports($offering, $term, $school)->map(function ($r) use ($counting) {
+            $results = $r['report']['results']['subjectResults'] ?? [];
+            $marks = [];
+            foreach ($counting as $s) {
+                $sr = $results[$s->name] ?? null;
+                $marks[$s->id] = ($sr['hasScores'] ?? false) ? $sr['subjectTotal'] : null;
+            }
+
+            return [
+                'student' => $r['student'], 'marks' => $marks, 'total' => (float) $r['total'],
+                'average' => (int) round((float) $r['average']), 'position' => $r['position'],
+                'positionLabel' => $this->ordinal((int) $r['position']),
+            ];
+        })->values()->all();
+
+        // Public schools mark out of 100 with a fail below 40; The Swallow reads its sheets without one.
+        $passMark = $school?->config(SchoolConfig::SCOREBOOK_PERIOD_MODE, 'months') === 'tests' ? null : 40;
+
+        $pdf = PDF::loadView('print.term-result-sheet', [
+            'offering' => $offering, 'school' => $school, 'term' => $term,
+            'periodTitle' => 'Term mark',
+            'teacher' => $offering->principal->first(),
+            'subjects' => $counting,
+            'displaySubjects' => $display,
+            'rows' => $rows,
+            'passMark' => $passMark,
+            'failBelow' => [],
+        ])->setPaper('a4', self::sheetOrientation($display->count()));
+
+        return [$pdf, 'Term sheet '.$offering->displayName().' '.$term->name.'.pdf', count($rows)];
+    }
+
+    /**
+     * A result sheet with many subjects does not fit a portrait page: Total, Ave
+     * and Pos fell off its right edge. Past eight subjects it turns to landscape.
+     */
+    public static function sheetOrientation(int $subjects): string
+    {
+        return $subjects > 8 ? 'landscape' : 'portrait';
+    }
+
+    private function ordinal(int $n): string
+    {
+        if (in_array($n % 100, [11, 12, 13], true)) {
+            return $n.'th';
+        }
+
+        return $n.(['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th');
     }
 
     /** One pupil's report book. */
