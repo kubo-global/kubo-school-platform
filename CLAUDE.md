@@ -91,7 +91,7 @@ Uses `spatie/laravel-permission`. Roles: headmaster, teacher, caregiver, admin, 
 `NewTermReportRepository` aggregates each subject's weighted Test/Exam scores (via `AssessmentRepository`, weights from `AssessmentType`) into a per-subject total, then a term total/average. Subjects flagged `counts_toward_total = false` still show but are excluded from the total (and thus position). Outputs: the one-page **term report** PDF and the booklet-style **Report Book** (`ReportController::reportBook` / `classReportBook` → `print.reportBook`). The class **principal** (lead teacher) comes from the `teacher_offering.principal` pivot flag.
 
 ### Frontend Build
-Vite entry points: `resources/css/app.css` and `resources/js/app.js`. Vue 3 is aliased to `vue/dist/vue.esm-bundler.js` (ESM bundler build for in-DOM templates). Tailwind CSS v4 Vite plugin handles CSS optimization.
+Vite entry points: `resources/css/app.css` and `resources/js/app.js`, which loads nothing yet: Livewire brings Alpine. Tailwind CSS v4 Vite plugin handles CSS optimization.
 
 ### Notable Configuration
 - `AppServiceProvider` sets default string length to 191 (MySQL compatibility) and Faker locale to `en_NG` (Nigerian names)

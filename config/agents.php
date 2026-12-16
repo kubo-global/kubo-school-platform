@@ -22,7 +22,7 @@
  */
 
 return [
-    'todo_baseline' => 7,
+    'todo_baseline' => 6,
 
     // Not actions on a school: the framework's own endpoints and pass-throughs.
     'skip' => [
@@ -54,8 +54,6 @@ return [
         'POST settings/offering' => ['command' => 'kubo:structure'],
         'DELETE settings/offering/{offering}' => ['command' => 'kubo:structure'],
         'POST settings/offering/{offering}/rename' => ['command' => 'kubo:structure'],
-        'POST api/offerings' => ['command' => 'kubo:structure'],
-        'DELETE api/offerings/{offering}' => ['command' => 'kubo:structure'],
         'POST settings/class-subject' => ['command' => 'kubo:structure'],
         'POST settings/class-subject/remove' => ['command' => 'kubo:structure'],
         'POST settings/class-subject/counting' => ['command' => 'kubo:structure'],
@@ -118,7 +116,6 @@ return [
         'POST kolibri/curricula/{slug}/install' => ['todo' => 'Kolibri curricula'],
         'POST kolibri/mapping' => ['todo' => 'mapping Kolibri content to skills'],
         'DELETE kolibri/mapping/{mapId}' => ['todo' => 'mapping Kolibri content to skills'],
-        'POST api/offerings/toggle' => ['todo' => 'toggles offerings.activated, a column a migration dropped: remove the route'],
     ],
 
     // Livewire screens, by class in app/Livewire. A screen's actions do not show

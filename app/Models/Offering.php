@@ -172,11 +172,6 @@ class Offering extends Model
         return static::$pivotColumnsByConnection[$key];
     }
 
-    public function toggle()
-    {
-        $this->activated = !$this->activated;
-    }
-
     public function scopeSchoolyear($query, $schoolyear)
     {
         return $query->where('schoolyear_id', $schoolyear->id);
