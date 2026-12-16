@@ -129,6 +129,16 @@ class ReportsCommandTest extends TestCase
         $this->assertSame($this->pdfText($screen->getContent()), $text);
 
         $this->assertStringContainsString('two kinds of file', $this->reports(['--all' => true, '--sheet' => true, '--book' => true])['error']);
+
+        // Class B has a pupil without marks: left off the sheet, and said so. A sheet prints no remarks.
+        $b = $this->reports(['class' => 'Grade 1 - B', '--sheet' => true, '--out' => $this->out])['files'][0];
+        $this->assertSame([1, 1], [$b['pupils'], $b['left_off']]);
+        $this->assertArrayNotHasKey('remarks_missing', $b);
+        Artisan::call('kubo:reports', ['class' => 'Grade 1 - B', '--sheet' => true, '--out' => $this->out]);
+        $text = Artisan::output();
+        $this->assertStringStartsWith("2024-2025, Term 1:\n", $text);
+        $this->assertStringContainsString('1 pupil left off, with no marks for the term', $text);
+        $this->assertStringNotContainsString('remarks', $text);
     }
 
     #[Test]
