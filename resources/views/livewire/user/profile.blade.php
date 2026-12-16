@@ -63,6 +63,9 @@
       </div>
     @endif
 
+    {{-- The class, and for the office moving the pupil or marking them as left. --}}
+    @livewire('pupil-class', ['user' => $user], key('pupil-class-'.$user->id))
+
   @else
     {{-- Editing. The name lives here too: it is the one place it can be corrected. --}}
     <form wire:submit.prevent="updateProfile"
