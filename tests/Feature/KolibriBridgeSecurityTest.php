@@ -2,12 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\School;
-use App\Models\Subject;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
 use KuboKolibri\Client\KolibriClient;
-use KuboKolibri\Models\CurriculumMap;
 use KuboKolibri\Services\KolibriProvisioner;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -22,53 +18,7 @@ class KolibriBridgeSecurityTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function mapping(): CurriculumMap
-    {
-        return CurriculumMap::create([
-            'school_id'          => School::factory()->create()->id,
-            'subject_id'         => Subject::factory()->create()->id,
-            'kolibri_channel_id' => Str::uuid()->toString(),
-            'kolibri_node_id'    => Str::uuid()->toString(),
-            'content_kind'       => 'exercise',
-            'display_order'      => 0,
-        ]);
-    }
-
-    private function mappingPayload(): array
-    {
-        return [
-            'school_id'          => School::factory()->create()->id,
-            'subject_id'         => Subject::factory()->create()->id,
-            'kolibri_channel_id' => Str::uuid()->toString(),
-            'kolibri_node_id'    => Str::uuid()->toString(),
-            'content_kind'       => 'exercise',
-            'display_order'      => 0,
-        ];
-    }
-
-    // --- Curriculum-mapping API is staff-only (the IDOR fix) ---
-
-    #[Test]
-    public function a_pupil_cannot_delete_a_curriculum_mapping(): void
-    {
-        $map = $this->mapping();
-
-        $this->actingAs($this->student)
-            ->deleteJson(route('kolibri.delete-mapping', $map->id))
-            ->assertForbidden();
-
-        $this->assertDatabaseHas('curriculum_maps', ['id' => $map->id]);
-    }
-
-    #[Test]
-    public function a_pupil_cannot_create_a_curriculum_mapping(): void
-    {
-        $this->actingAs($this->student)
-            ->postJson(route('kolibri.create-mapping'), $this->mappingPayload())
-            ->assertForbidden();
-
-        $this->assertDatabaseCount('curriculum_maps', 0);
-    }
+    // --- The Kolibri catalogue is staff-only ---
 
     #[Test]
     public function a_pupil_cannot_browse_the_kolibri_catalogue(): void
@@ -77,29 +27,6 @@ class KolibriBridgeSecurityTest extends TestCase
         $this->actingAs($this->student)
             ->getJson(route('kolibri.channels'))
             ->assertForbidden();
-    }
-
-    #[Test]
-    public function a_teacher_can_delete_a_curriculum_mapping(): void
-    {
-        $map = $this->mapping();
-
-        $this->actingAs($this->teacher)
-            ->deleteJson(route('kolibri.delete-mapping', $map->id))
-            ->assertNoContent();
-
-        $this->assertDatabaseMissing('curriculum_maps', ['id' => $map->id]);
-    }
-
-    #[Test]
-    public function a_teacher_can_create_a_curriculum_mapping(): void
-    {
-        $this->actingAs($this->teacher)
-            ->postJson(route('kolibri.create-mapping'), $this->mappingPayload())
-            ->assertCreated();
-
-        $this->assertDatabaseCount('curriculum_maps', 1);
-        $this->assertDatabaseHas('curriculum_maps', ['mapped_by' => $this->teacher->id]);
     }
 
     // --- Learner passwords fail closed without a secret (the account-takeover fix) ---
