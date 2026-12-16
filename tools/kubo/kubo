@@ -38,6 +38,9 @@
 #   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
 #                              preview, ask, make accounts where needed; each chooses a PIN at school
 #   kubo readiness <school>    what the school still lacks before KUBO can do its work there
+#   kubo usage [<school> [<weeks>]]   how much a school uses KUBO: marks, registers, lesson plans,
+#                              remarks and health records per week and per class, the last 4 weeks
+#                              (counts only); without a school, one line per school
 #   kubo open <school> <key> <note>   write down something not known yet (e.g. year.dates)
 #   kubo confirm <school> <key>       it is settled
 #   kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
@@ -878,7 +881,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.18.0"
+KUBO_VERSION="0.19.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1225,8 +1228,9 @@ cmd_banner() {
 # key away (r). Leaving gives the terminal back as it was, with every answer of
 # the visit printed into it to scroll back to and copy. `kubo banner` always
 # plays the banner, in the terminal itself.
-MENU_ACTIONS=("status" "readiness" "settings" "backups" "deploy" "backup" "support" "support_done" "ssh")
-MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "settings: what is set, what is allowed" \
+MENU_ACTIONS=("status" "readiness" "usage" "settings" "backups" "deploy" "backup" "support" "support_done" "ssh")
+MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "usage: marks and registers, the last 4 weeks" \
+    "settings: what is set, what is allowed" \
     "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" \
     "support: a sign-in link, 15 minutes" "support done: remove the support account" "ssh: a shell on the server")
 
@@ -1471,6 +1475,58 @@ cmd_readiness() {
     fi
 }
 
+# --- usage ---------------------------------------------------------------------
+# KUBO's own `kubo:usage`: how much a school uses KUBO, read from when its
+# records were saved. Counts and class names only, never a pupil, and it changes
+# nothing. Without a school, one line per school, one school after the other.
+
+USAGE_SCRIPT='php artisan list --raw 2>/dev/null | grep -q "^kubo:usage " || { echo "this KUBO has no kubo:usage yet"; exit 5; }
+php artisan kubo:usage --weeks="$1" ${2:+--brief} ${3:+--json}'
+
+cmd_usage() {
+    local weeks="${2:-4}" out rc
+    case "$weeks" in ''|*[!0-9]*) fail 2 "usage: kubo usage [<school> [<weeks>]], weeks from 1 to 52" ;; esac
+    [ "$weeks" -ge 1 ] && [ "$weeks" -le 52 ] || fail 2 "weeks from 1 to 52."
+    [ -n "${1:-}" ] || { usage_all "$weeks"; return; }
+    lookup "$1"
+    head_ "Usage on $SCHOOL  ($TARGET)"
+    reach
+    out="$(remote "$USAGE_SCRIPT" "$weeks" "" "$JSON")"; rc=$?
+    [ "$rc" != 5 ] || fail 1 "this server's KUBO has no kubo:usage yet. Deploy first." "kubo deploy $SCHOOL"
+    [ "$rc" = 0 ] || fail 1 "$out"
+    if [ -n "$JSON" ]; then printf '{"school":%s,"command":"usage","usage":%s}\n' "$(jstr "$SCHOOL")" "$out"; else say "$out"; fi
+}
+
+# One line per school. A school that does not answer is said so, and the rest
+# still come; then exit 4, as with ping.
+usage_all() {
+    local name target rest state out rc sep="" missed=0
+    need_schools
+    [ -z "$JSON" ] || printf '{"command":"usage","schools":['
+    [ -n "$JSON" ] || head_ "Usage, the last $1 weeks"
+    while read -r name target rest; do
+        state="$(ping_one "$target")"
+        if [ "$state" = up ]; then
+            out="$(lookup "$name"; remote "$USAGE_SCRIPT" "$1" 1 "$JSON" 2>&1)"; rc=$?
+        else
+            out="$(ping_words "$state")"; rc=4
+        fi
+        case "$rc" in 0) ;; 5) out="no kubo:usage yet, deploy first" ;; *) missed=$((missed + 1)); [ "$rc" = 4 ] || out="could not read: $(printf '%s' "$out" | tail -1)" ;; esac
+        if [ -n "$JSON" ]; then
+            if [ "$rc" = 0 ]; then
+                printf '%s{"school":%s,"ok":true,"usage":%s}' "$sep" "$(jstr "$name")" "$out"
+            else
+                printf '%s{"school":%s,"ok":false,"says":%s}' "$sep" "$(jstr "$name")" "$(jstr "$out")"
+            fi
+            sep=,
+        else
+            printf '  %-12s %s\n' "$name" "$out"
+        fi
+    done < <(schools)
+    [ -z "$JSON" ] || printf '],"exit":%d}\n' "$([ "$missed" = 0 ] && echo 0 || echo 4)"
+    [ "$missed" = 0 ] || exit 4
+}
+
 cmd_open() {
     local key="${2:-}" note="${3:-}" out
     lookup "$1"
@@ -1680,6 +1736,7 @@ import|<school> [<folder or file> [<grade> <class>]]|true|digest|class lists; pr
 pupil|<school> <id or name> [move <class> or left or back]|true|digest|the class of a pupil this year; move to another class of the same year, left the school, or back, with a receipt. Names the pupil by id only; marks stay with the class they were entered in
 teachers|<school> <file>|true|digest|class teachers from a list, accounts where needed
 readiness|<school>|false|no|what the school still lacks
+usage|[<school> [<weeks>]]|false|no|how much a school uses KUBO, from when its records were saved: marks, registers, lesson plans, remarks and health records per week and per class (counts and class names only, no sign-ins); without a school, one line per school (exit 4 if one does not answer)
 open|<school> <key> <note>|true|no|write down something not known yet
 confirm|<school> <key>|true|no|a gap written down is settled
 support|<school>|true|digest|a KUBO Support account and a sign-in link, 15 minutes; one yes gives one link
@@ -1745,6 +1802,7 @@ case "${1:-}" in
     pupil)  [ -z "${6:-}" ] || usage 2; cmd_pupil "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;
+    usage)  [ -z "${4:-}" ] || usage 2; cmd_usage "${2:-}" "${3:-}" ;;
     open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
     confirm) cmd_confirm "${2:-}" "${3:-}" ;;
     support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
