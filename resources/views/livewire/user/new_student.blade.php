@@ -16,7 +16,7 @@
 @endif
 <form class="px-4 divide-y divide-gray-200 sm:px-6 md:px-0" wire:submit.prevent="enrollStudent">
   <div class="py-4 space-y-1 sm:py-5 sm:grid sm:grid-cols-3 sm:gap-4">
-    <label for="location" class="my-auto text-sm font-medium leading-5 text-gray-500">Offering</label>
+    <label for="location" class="my-auto text-sm font-medium leading-5 text-gray-500">Class</label>
     <div class="rounded-md">
       <select required id="class" name="class" wire:model="selectedOffering"
         class="block w-full px-3 py-2 mt-1 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-gray-900 focus:border-gray-900 sm:text-sm">

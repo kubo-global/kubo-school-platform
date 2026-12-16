@@ -32,6 +32,9 @@
 #                              preview, ask, apply; search finds Kolibri ids and reads only
 #   kubo import <school> [<folder or file> [<grade> <class>]]
 #                              load class lists: preview all (counts, never names), ask, import
+#   kubo pupil <school> <id or name> [move <class>|left|back]
+#                              the class of a pupil this year; move within the year, left the school or
+#                              back: preview, ask, apply. Names the pupil by id only
 #   kubo teachers <school> <file>     class teachers from a list (grade, class, first name, last name):
 #                              preview, ask, make accounts where needed; each chooses a PIN at school
 #   kubo readiness <school>    what the school still lacks before KUBO can do its work there
@@ -833,11 +836,49 @@ cmd_reports() {
     fi
 }
 
+# --- a pupil's class during the year ------------------------------------------------
+# Through KUBO's own `kubo:pupil` (the same operation as the Class card on a pupil's
+# page): move to another class of the same year, left the school, or back. A name
+# is only input; what comes back names the pupil by id.
+
+cmd_pupil() {
+    local pupil="${2:-}" change="${3:-}" class="${4:-}" preview digest out
+    lookup "$1"
+    [ -n "$pupil" ] || fail 2 "usage: kubo pupil <school> <id or name> [move <class>|left|back]"
+    case "$change" in
+        ""|left|back) [ -z "$class" ] || fail 2 "only a move takes a class." ;;
+        move) [ -n "$class" ] || fail 2 "usage: kubo pupil <school> <id or name> move <class>" ;;
+        *) fail 2 "usage: kubo pupil <school> <id or name> [move <class>|left|back]" ;;
+    esac
+    reach
+    remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:pupil "' \
+        || fail 1 "this server's KUBO has no kubo:pupil yet. Deploy first." "kubo deploy $SCHOOL"
+    if [ -z "$change" ]; then
+        out="$(remote 'php artisan kubo:pupil "$1"' "$pupil")" || fail 1 "$out"
+        say "$out"; result "$out"; return 0
+    fi
+    head_ "A pupil on $SCHOOL  ($TARGET)"
+    need_approval kubo:pupil
+    preview="$(remote 'php artisan kubo:pupil "$1" "$2" ${3:+"$3"}' "$pupil" "$change" "$class")" || fail 1 "$preview Nothing was changed."
+    say "$preview"
+    digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
+    [ -n "$digest" ] || die "the preview gave no digest; nothing was changed."
+    PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
+    case "$preview" in *"applying changes nothing"*) say ""; say "Nothing to do."; result "$PREVIEW" '"changes":false,'; return 0 ;; esac
+
+    go_ahead "$digest" "Make this change on $SCHOOL?"
+    DIGEST="$digest"
+    out="$(remote 'php artisan kubo:pupil "$1" "$2" ${3:+"$3"} --apply --digest="$4" --by="$5" ${6:+--approval="$6"}' \
+        "$pupil" "$change" "$class" "$digest" "$(by)" "$APPROVAL")" || fail 1 "not applied: $out"
+    say "$out"
+    result "$out" "$(done_fields)"
+}
+
 cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new school year like this?" "$@"; }
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.17.1"
+KUBO_VERSION="0.18.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1636,6 +1677,7 @@ staff|<school> [<file>]|true|digest|the staff accounts as one file (names, roles
 photo|<school> [<file> or remove]|true|digest|the school photo on the login page, with a receipt; without a file, what is set
 logo|<school> [<file> or remove]|true|digest|the school crest, on the login page and the reports, with a receipt; without a file, what is set
 import|<school> [<folder or file> [<grade> <class>]]|true|digest|class lists; previews show counts and line numbers, never names
+pupil|<school> <id or name> [move <class> or left or back]|true|digest|the class of a pupil this year; move to another class of the same year, left the school, or back, with a receipt. Names the pupil by id only; marks stay with the class they were entered in
 teachers|<school> <file>|true|digest|class teachers from a list, accounts where needed
 readiness|<school>|false|no|what the school still lacks
 open|<school> <key> <note>|true|no|write down something not known yet
@@ -1700,6 +1742,7 @@ case "${1:-}" in
     reports) [ -z "${6:-}" ] || usage 2; cmd_reports "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     mapping) cmd_mapping "${2:-}" "${3:-}" "${4:-}" ;;
     import) cmd_import "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
+    pupil)  [ -z "${6:-}" ] || usage 2; cmd_pupil "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
     teachers) cmd_teachers "${2:-}" "${3:-}" ;;
     readiness) cmd_readiness "${2:-}" ;;
     open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
