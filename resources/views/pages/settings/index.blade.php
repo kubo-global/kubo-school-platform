@@ -158,6 +158,17 @@
                   Can log in
                 </label>
               </form>
+              {{-- Off for a grade graded outside KUBO: readiness, usage and the term cards leave its marks out. --}}
+              <form method="POST" action="{{ route('settings.grade-marks', $grade) }}" class="flex items-center gap-2">
+                @csrf
+                <input type="hidden" name="enabled" value="0">
+                <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Marks for this grade are entered in KUBO">
+                  <input type="checkbox" name="enabled" value="1" @checked($grade->marks_in_kubo !== false)
+                    onchange="this.form.submit()"
+                    class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                  Marks in KUBO
+                </label>
+              </form>
               <form method="POST" action="{{ route('settings.destroy-grade', $grade) }}" onsubmit="return confirm('Delete {{ $grade->name }}?')">
                 @csrf @method('DELETE')
                 <button type="submit" class="px-2 py-1 text-xs text-red-600 hover:text-red-700">Remove</button>

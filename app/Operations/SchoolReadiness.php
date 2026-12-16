@@ -59,15 +59,19 @@ class SchoolReadiness
                 $withPupils = Enrollment::whereIn('offering_id', $ids)->distinct()->pluck('offering_id')->flip();
                 $withSubjects = DB::table('subject_term_offering')->whereIn('offering_id', $ids)->distinct()->pluck('offering_id')->flip();
 
+                // A grade whose marks are kept outside KUBO needs no subjects here.
+                $graded = $classes->filter(fn ($o) => $o->grade?->marks_in_kubo !== false)->values();
+                $outside = $classes->count() - $graded->count();
+
                 foreach ([
-                    ['class-teachers', $withTeacher, 'Every class has a class teacher.', 'have no class teacher', 'Assign one per class under Classes.'],
-                    ['pupils', $withPupils, 'Every class has pupils.', 'have no pupils', 'Import the class lists (kubo import, or Students > Import).'],
-                    ['subjects', $withSubjects, 'Every class has subjects.', 'have no subjects', 'Add the subjects to those classes under Classes.'],
-                ] as [$key, $has, $fine, $lacks, $todo]) {
-                    $missing = $classes->reject(fn ($o) => isset($has[$o->id]));
+                    ['class-teachers', $withTeacher, $classes, 'Every class has a class teacher.', 'have no class teacher', 'Assign one per class under Classes.'],
+                    ['pupils', $withPupils, $classes, 'Every class has pupils.', 'have no pupils', 'Import the class lists (kubo import, or Students > Import).'],
+                    ['subjects', $withSubjects, $graded, $outside ? 'Every class with marks in KUBO has subjects ('.($outside === 1 ? '1 class keeps its' : "{$outside} classes keep their").' marks outside KUBO).' : 'Every class has subjects.', 'have no subjects', 'Add the subjects to those classes under Classes, or, for a grade graded outside KUBO, turn off Marks in KUBO under Settings.'],
+                ] as [$key, $has, $these, $fine, $lacks, $todo]) {
+                    $missing = $these->reject(fn ($o) => isset($has[$o->id]));
                     $items[] = $missing->isEmpty()
                         ? self::item($key, true, $fine)
-                        : self::item($key, false, self::count($missing->count(), $n)." {$lacks}: ".$missing->map($name)->implode(', ').'.', $todo);
+                        : self::item($key, false, self::count($missing->count(), $these->count())." {$lacks}: ".$missing->map($name)->implode(', ').'.', $todo);
                 }
 
                 $pupils = Enrollment::whereIn('offering_id', $ids)->distinct()->pluck('user_id');

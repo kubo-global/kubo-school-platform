@@ -100,10 +100,10 @@ class UsageCommandTest extends TestCase
         $u = $this->usage(['--weeks' => 2]);
 
         $this->assertSame([
-            'class' => 'Grade 3 - A', 'pupils' => 2, 'marks' => 2, 'last_mark' => '2024-10-15',
+            'class' => 'Grade 3 - A', 'marks_in_kubo' => true, 'pupils' => 2, 'marks' => 2, 'last_mark' => '2024-10-15',
             'registers' => 2, 'last_register' => '2024-10-15', 'lesson_plans' => 1, 'empty_marks' => 2,
         ], $u['classes'][0]);
-        $this->assertSame(['class' => 'Grade 3 - B', 'pupils' => 0, 'marks' => 0, 'last_mark' => null, 'registers' => 0, 'last_register' => null, 'lesson_plans' => 0, 'empty_marks' => 0], $u['classes'][1]);
+        $this->assertSame(['class' => 'Grade 3 - B', 'marks_in_kubo' => true, 'pupils' => 0, 'marks' => 0, 'last_mark' => null, 'registers' => 0, 'last_register' => null, 'lesson_plans' => 0, 'empty_marks' => 0], $u['classes'][1]);
         $this->assertSame(['Grade 3 - B'], $u['quiet']);
     }
 

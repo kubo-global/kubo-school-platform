@@ -497,6 +497,20 @@ class SettingsController extends Controller
             : "\"{$grade->name}\" hidden from the student login.");
     }
 
+    /**
+     * Whether this grade's marks are entered in KUBO. Off for a grade graded
+     * elsewhere (often nursery): readiness asks no subjects of its classes,
+     * and usage and the term cards of every class leave it out.
+     */
+    public function toggleGradeMarks(Request $request, Grade $grade)
+    {
+        $grade->update(['marks_in_kubo' => $request->boolean('enabled')]);
+
+        return $this->backToTab('academic')->with('success', $grade->marks_in_kubo
+            ? "\"{$grade->name}\" marks are entered in KUBO."
+            : "\"{$grade->name}\" marks are kept outside KUBO.");
+    }
+
     public function destroyGrade(Grade $grade)
     {
         if (Offering::where('grade_id', $grade->id)->exists()) {
