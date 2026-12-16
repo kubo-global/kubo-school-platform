@@ -7,10 +7,12 @@ use App\Models\AssessmentType;
 use App\Models\Enrollment;
 use App\Models\Grade;
 use App\Models\GradingScale;
+use App\Models\Lesson;
 use App\Models\Offering;
 use App\Models\OperationReceipt;
 use App\Models\Period;
 use App\Models\School;
+use App\Models\SchoolConfig;
 use App\Models\Schoolyear;
 use App\Models\StaffProfile;
 use App\Models\StaffStatus;
@@ -339,5 +341,108 @@ class SchoolStructureCommandTest extends TestCase
             ['name' => 'Exam', 'weight' => 100, 'max_score' => 100]]])[1]);
         $this->assertStringContainsString('no staff status Retired to rename', $this->preview(['staff_statuses' => [['label' => 'Gone', 'was' => 'Retired']]])[1]);
         $this->assertSame(4, GradingScale::whereNull('purpose')->count());
+    }
+
+    /** Periods 1 and 2, a break, period 3; Aji on Grade 1 A, which has Mathematics. */
+    private function week(): void
+    {
+        $school = School::first();
+        Period::create(['school_id' => $school->id, 'label' => 'Period 2', 'start_time' => '08:40', 'end_time' => '09:20', 'display_order' => 2]);
+        Period::create(['school_id' => $school->id, 'label' => 'Break', 'start_time' => '09:20', 'end_time' => '09:40', 'is_break' => true, 'display_order' => 3]);
+        Period::create(['school_id' => $school->id, 'label' => 'Period 3', 'start_time' => '09:40', 'end_time' => '10:20', 'display_order' => 4]);
+        DB::table('teacher_offering')->insert(['user_id' => $this->aji->id, 'offering_id' => $this->classA->id, 'principal' => true]);
+    }
+
+    #[Test]
+    public function the_timetable_and_expected_hours_are_set_and_changed_with_a_receipt(): void
+    {
+        $this->week();
+        $file = $this->export();
+        $this->assertSame(['Grade 1 A' => []], $file['timetable']);
+        $this->assertSame(['Monday' => null, 'Tuesday' => null, 'Wednesday' => null, 'Thursday' => null, 'Friday' => null], $file['expected_hours']);
+
+        $set = ['timetable' => ['Grade 1 A' => [
+            ['day' => 'Tue', 'period' => 'Period 3', 'subject' => 'mathematics'],
+            ['day' => 'Monday', 'period' => 'Period 1', 'subject' => 'Mathematics', 'teacher' => 'Aji Jabang', 'length' => 2],
+        ]], 'expected_hours' => ['Monday' => 6, 'Fri' => 4.5]];
+        [, $out] = $this->preview($set);
+        $this->assertStringContainsString('Timetable of Grade 1 A: 2 lessons a week', $out);
+        $this->assertStringContainsString('Expected teaching hours on Monday: from the timetable becomes 6 hours', $out);
+        $this->assertStringContainsString('Expected teaching hours on Friday: from the timetable becomes 4.5 hours', $out);
+        $this->assertSame(0, $this->apply($set));
+
+        $this->assertSame(2, Lesson::where('offering_id', $this->classA->id)->count());
+        $double = Lesson::where(['offering_id' => $this->classA->id, 'day' => 1])->firstOrFail();
+        $this->assertSame([2, $this->aji->id], [$double->length, $double->teacher_id]);
+        $this->assertSame(['1' => 6, '5' => 4.5], json_decode(School::first()->config(SchoolConfig::EXPECTED_INSTRUCTIONAL_HOURS), true));
+
+        $file = $this->export();
+        $this->assertSame([
+            ['day' => 'Monday', 'period' => 'Period 1', 'subject' => 'Mathematics', 'teacher' => 'Aji Jabang', 'length' => 2],
+            ['day' => 'Tuesday', 'period' => 'Period 3', 'subject' => 'Mathematics', 'teacher' => null, 'length' => 1],
+        ], $file['timetable']['Grade 1 A']);
+        $this->assertStringContainsString('applying changes nothing', $this->preview($file)[1]);
+
+        $file['timetable']['Grade 1 A'][0]['length'] = 1;
+        unset($file['timetable']['Grade 1 A'][1]);
+        $file['timetable']['Grade 1 A'] = array_values($file['timetable']['Grade 1 A']);
+        $file['expected_hours']['Friday'] = null;
+        [, $out] = $this->preview($file);
+        $this->assertStringContainsString('Grade 1 A, Monday Period 1: Mathematics, Aji Jabang, 2 periods becomes Mathematics, Aji Jabang', $out);
+        $this->assertStringContainsString('Grade 1 A, Tuesday Period 3: no lesson any more (was Mathematics)', $out);
+        $this->assertStringContainsString('Expected teaching hours on Friday: 4.5 hours becomes from the timetable', $out);
+        $this->assertSame(0, $this->apply($file));
+        $this->assertSame(1, Lesson::where('offering_id', $this->classA->id)->count());
+    }
+
+    #[Test]
+    public function a_lesson_the_screen_would_not_allow_is_refused(): void
+    {
+        $this->week();
+        $try = fn (array $lesson) => $this->preview(['timetable' => ['Grade 1 A' => [$lesson]]])[1];
+
+        $this->assertStringContainsString('Grade 1 A, Monday Break is a break', $try(['day' => 'Mon', 'period' => 'Break', 'subject' => 'Mathematics']));
+        $this->assertStringContainsString('lasts 1 to 2 periods, up to the next break', $try(['day' => 'Mon', 'period' => 'Period 1', 'subject' => 'Mathematics', 'length' => 3]));
+        $this->assertStringContainsString('"English" is not a subject of Grade 1 A', $try(['day' => 'Mon', 'period' => 'Period 1', 'subject' => 'English']));
+        $this->assertStringContainsString('No school day "Saturday"', $try(['day' => 'Saturday', 'period' => 'Period 1', 'subject' => 'Mathematics']));
+        $this->assertStringContainsString('overlaps another lesson in Period 2', $this->preview(['timetable' => ['Grade 1 A' => [
+            ['day' => 'Mon', 'period' => 'Period 1', 'subject' => 'Mathematics', 'length' => 2],
+            ['day' => 'Mon', 'period' => 'Period 2', 'subject' => 'Mathematics'],
+        ]]])[1]);
+        $this->assertStringContainsString('a class "Grade 9 Z" this school year does not have', $this->preview(['timetable' => ['Grade 9 Z' => []]])[1]);
+
+        $other = User::create(['first_name' => 'Musa', 'last_name' => 'Ceesay', 'password' => bcrypt('x')]);
+        $other->assignRole('teacher');
+        $this->assertStringContainsString('Musa Ceesay does not teach Grade 1 A', $try(['day' => 'Mon', 'period' => 'Period 1', 'subject' => 'Mathematics', 'teacher' => 'Musa Ceesay']));
+        $this->assertSame(0, Lesson::count());
+    }
+
+    #[Test]
+    public function lessons_made_before_the_rules_changed_read_back_and_follow_renames_and_removals(): void
+    {
+        $this->week();
+        $english = Subject::where('name', 'English')->firstOrFail();
+        $p2 = Period::where('label', 'Period 2')->firstOrFail();
+        // English is not a subject of the class (any more): the screen would not offer it now.
+        Lesson::create(['offering_id' => $this->classA->id, 'period_id' => $p2->id, 'day' => 3, 'length' => 1, 'subject_id' => $english->id]);
+        Enrollment::factory()->create(['offering_id' => $this->classA->id]);
+
+        $file = $this->export();
+        $this->assertStringContainsString('applying changes nothing', $this->preview($file)[1]);
+
+        $file['classes'][0]['was'] = 'A';
+        $file['classes'][0]['name'] = 'Blue';
+        [, $out] = $this->preview($file);
+        $this->assertStringContainsString('Rename class Grade 1 A to Grade 1 - Blue', $out);
+        $this->assertStringNotContainsString('Timetable of', $out);
+        $this->assertSame(0, $this->apply($file));
+        $this->assertSame(1, Lesson::where('offering_id', $this->classA->id)->count());
+
+        $file = $this->export();
+        $file['periods'] = array_values(array_filter($file['periods'], fn ($p) => $p['label'] !== 'Period 2'));
+        [, $out] = $this->preview($file);
+        $this->assertStringContainsString('Remove period Period 2 and its 1 timetable lessons', $out);
+        $this->assertSame(0, $this->apply($file));
+        $this->assertSame(0, Lesson::count());
     }
 }
