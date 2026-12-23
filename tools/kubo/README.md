@@ -29,6 +29,7 @@ kubo confirm <school> <key>       it is settled
 kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
 kubo support <school> done remove the KUBO Support account again
 kubo ssh <school>          a shell on the server, in the app directory
+kubo completion zsh|bash   completion for your shell
 ```
 
 ## Install
@@ -58,6 +59,19 @@ cp tools/kubo/examples/schools ~/.config/kubo/schools
 ```
 
 `~/bin` must be on your PATH; if it is not, add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
+
+### Completion
+
+Tab completes commands, the schools in your list, and what comes after them. Add the line for your shell, after `compinit` in zsh, and open a new terminal:
+
+```
+eval "$(kubo completion zsh)"      # in ~/.zshrc
+eval "$(kubo completion bash)"     # in ~/.bashrc, on a Mac in ~/.bash_profile
+```
+
+In zsh it can also be a file in a folder of your `fpath`, for example `kubo completion zsh > ~/.config/zsh/completions/_kubo`. Write that file again when an update of kubo changes the completion script itself; new commands and schools show up without it.
+
+It reads only the school list on your own computer and never connects to a school.
 
 ### The school list
 
@@ -275,7 +289,7 @@ kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <as
 - Every command that changes something goes by a digest: `set`, `setup`, `import`, `teachers`, `support` and `deploy`. For `import`, the digest covers every class list together. For `support`, one yes gives one link: after it, the next preview has another digest. For `deploy`, it covers the commit the server is on, the commit to deploy and the local changes deploy.sh would discard. deploy.sh then puts exactly that commit live, even if someone merged in between.
 - `status` and `backups` answer with their lines, and `settings`, `readiness` and `usage` with their fields.
 - `clients <school>` answers with `counts` (clients, on, off, trouble, never, update_waits) and every client with its fields; `client <school> <n>` with one. `demo` is true when they are made up. `clients <school> do <action>` goes by a digest like any change.
-- `ssh` and the menu are for a person only.
+- `ssh`, `completion` and the menu are for a person only.
 - The answer to `setup` holds the first account's password, once, as a person would see it. `import` previews counts and line numbers, never a pupil's name.
 - The ssh login is yours, with your own key. If the key asks for a touch or a passphrase, an agent cannot give it: run one `kubo status <school>` yourself first. The login stays open for 10 minutes.
 
