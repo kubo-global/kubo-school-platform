@@ -184,7 +184,7 @@ This list is the key to every other permission, so two things are stricter than 
 - subjects with an extra assessment;
 - pupils without remarks, on cards that print them.
 
-It names no pupils. The same checks are on the Prepare reports screen, where they can be fixed.
+It names no pupils. The same checks are on the Prepare reports screen, where they can be fixed. Below the list are the commands that make the files, ready to copy:
 
 - `kubo reports <school> cards "Grade 3 - A" "Term 2"` makes that class's term cards. Leave out the term for the current one.
 - `kubo reports <school> cards all` makes the cards of every class, one file per class.
