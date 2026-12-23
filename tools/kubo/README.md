@@ -29,6 +29,7 @@ kubo confirm <school> <key>       it is settled
 kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
 kubo support <school> done remove the KUBO Support account again
 kubo ssh <school>          a shell on the server, in the app directory
+kubo update                the newest kubo on this computer
 kubo completion zsh|bash   completion for your shell
 ```
 
@@ -40,7 +41,7 @@ With Ziti installed, on macOS or Linux:
 curl -fsSL https://raw.githubusercontent.com/kubo-global/kubo-school-platform/main/tools/kubo/install.sh | bash
 ```
 
-It asks for the school: a short name, the server as `user@host`, and the app directory. To give them without questions, end the line with `| bash -s -- <name> <user@host> <app dir>`. The same line later updates kubo, and with another school's details it adds that school.
+It asks for the school: a short name, the server as `user@host`, and the app directory. To give them without questions, end the line with `| bash -s -- <name> <user@host> <app dir>`. The same line with another school's details adds that school.
 
 - It needs git and ssh, and never uses sudo.
 - It keeps a clone of this repo in `~/.local/share/kubo`, links kubo in `~/bin` or `~/.local/bin`, and adds that folder to your PATH if it is not there yet.
@@ -59,6 +60,10 @@ cp tools/kubo/examples/schools ~/.config/kubo/schools
 ```
 
 `~/bin` must be on your PATH; if it is not, add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
+
+### Update
+
+`kubo update` brings kubo on your own computer to the newest version, whether the installer put it there or you made the clone yourself. It only moves forward on `main`: another branch or a change of your own in the way is left as it is, and kubo says so. It never touches a school's server. That is `kubo deploy <school>`.
 
 ### Completion
 
