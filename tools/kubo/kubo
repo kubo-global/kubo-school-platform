@@ -82,6 +82,7 @@ if [ -z "$KUBO_SCHOOLS" ]; then
 fi
 BACKUP_DIR="${KUBO_BACKUP_DIR:-$HOME/kubo-backups}"
 REPORTS_DIR="${KUBO_REPORTS_DIR:-$HOME/kubo-reports}"
+FILES_DIR="$HOME/kubo-files"   # where the menu puts a school's structure, staff and other files
 # One login per server, reused for 10 minutes: a password (or a key passphrase)
 # is asked once, not for every step of a deploy.
 SSH_OPTS="-o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=$HOME/.ssh/kubo-%C -o ControlPersist=10m"
@@ -828,10 +829,15 @@ cmd_mapping() {
 # outside every repo, and are removed from the server once copied. Making them
 # changes nothing, so there is no preview to approve.
 
+# The classes that have cards, read from the overview's lines.
+report_classes() { awk '/^  .* [0-9]+ pupils  / && !/marks kept outside KUBO$/ { sub(/ +[0-9]+ pupils  .*/, ""); sub(/^ +/, ""); print }'; }
+
 # What to run after the overview: its lines, with a class of this school as the example.
+# Not in the menu, which offers them itself.
 reports_next() {
     local class cmd
-    class="$(printf '%s\n' "$1" | awk '/ [0-9]+ pupils  / && !/marks kept outside KUBO$/ { sub(/ +[0-9]+ pupils  .*/, ""); sub(/^ +/, ""); print; exit }')"
+    [ "$SCREEN" -eq 0 ] || return 0
+    class="$(printf '%s\n' "$1" | report_classes | head -n 1)"
     [ -n "$class" ] || return 0
     cmd="kubo reports $SCHOOL"
     [ -z "$YEAR" ] || cmd="kubo --year $(shq "$YEAR") reports $SCHOOL"
@@ -936,7 +942,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.24.0"
+KUBO_VERSION="0.25.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1285,11 +1291,25 @@ cmd_banner() {
 # key away (r). Leaving gives the terminal back as it was, with every answer of
 # the visit printed into it to scroll back to and copy. `kubo banner` always
 # plays the banner, in the terminal itself.
-MENU_ACTIONS=("status" "readiness" "usage" "clients" "settings" "backups" "deploy" "backup" "support" "support_done" "ssh")
-MENU_LABELS=("status: version, settings, counts" "readiness: what the school still lacks" "usage: marks and registers, the last 4 weeks" \
-    "clients: the lab, client by client" "settings: what is set, what is allowed" \
-    "backups: the dumps on the server" "deploy: preview, ask, back up, deploy" "backup: a dump, copied here" \
-    "support: a sign-in link, 15 minutes" "support done: remove the support account" "ssh: a shell on the server")
+# What the menu offers for a school: <what>|<label>. An act ending in + opens a
+# list of its own, so this one stays short enough for a small window. A new command
+# belongs here, in one of the menu_ functions, or in the test's list of commands
+# that have no place in a menu.
+MENU=(
+    "status|status: version, settings, counts"
+    "readiness|readiness: what the school still lacks"
+    "usage|usage: marks and registers, the last 4 weeks"
+    "reports+|reports: term cards, term sheets and report books as PDF files"
+    "pupils+|pupils: a pupil's class, class lists, class teachers, the new year"
+    "clients|clients: the lab, client by client"
+    "settings+|settings: see and change them, the photo, the crest"
+    "school+|school: its structure, staff, roles, curriculum"
+    "backups|backups: the dumps on the server"
+    "backup|backup: a dump, copied here"
+    "deploy|deploy: preview, ask, back up, deploy"
+    "support+|support: a sign-in link, or remove the support account"
+    "ssh|ssh: a shell on the server"
+)
 
 folded() {   # the one line the banner folds into
     printf '%s╭%s  %sKEEP SCHOOLS%s %sRUNNING%s  %skubo %s%s\n' "$C_DIM" "$C_OFF" $'\033[1m' "$C_OFF" "$C_YEL" "$C_OFF" "$C_GREY" "$KUBO_VERSION" "$C_OFF"
@@ -1298,7 +1318,7 @@ folded() {   # the one line the banner folds into
 intro_due() {   # the scale-in, as the menu opens, when the banner fits above both picks
     local most="$1"
     SIZE="$(stty size </dev/tty 2>/dev/null)"
-    [ "${#MENU_LABELS[@]}" -gt "$most" ] && most="${#MENU_LABELS[@]}"
+    [ $((${#MENU[@]} + 2)) -gt "$most" ] && most=$((${#MENU[@]} + 2))
     big $((most + 2))
 }
 
@@ -1323,12 +1343,15 @@ flush() {   # the answers kept so far, into the terminal, once
 }
 
 # One command, under the folded line, its output kept for the screen after it
-# and for the terminal when you leave. A shell belongs in the terminal itself:
-# ssh leaves the menu's screen while it runs, and comes back to it without an answer.
+# and for the terminal when you leave: run <school, or nothing> <title> <function>
+# <arguments>. A shell belongs in the terminal itself: ssh leaves the menu's screen
+# while it runs, and comes back to it without an answer. RC is how it ended.
 run() {
-    local school="$1" act="$2" title
-    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "${school:-every school}" "$C_GREY" "${act//_/ }" "$C_OFF")"
-    if [ "$act" = clients ]; then
+    local school="$1" act="$3" title
+    title="$(printf '%s◆%s  %s  %s%s%s' "$C_BLUE" "$C_OFF" "${school:-every school}" "$C_GREY" "$2" "$C_OFF")"
+    shift 3
+    RC=0
+    if [ "$act" = cmd_clients ] && [ -n "$school" ]; then
         # the room has a screen of its own; an error, and what it showed, land in the answer
         RUNS=$((RUNS + 1)); ANSWER="$LOG/$(printf '%03d' "$RUNS")"
         printf '%s\n' "$title" >"$ANSWER"
@@ -1340,7 +1363,7 @@ run() {
         printf '\033[?25l'
         return 0
     fi
-    if [ "$act" = ssh ]; then
+    if [ "$act" = cmd_ssh ]; then
         # what came before goes into the terminal first, so its history keeps the order
         printf '\033[?1049l\033[?25h'; SCREEN=0
         flush; printf '%s\n' "$title"
@@ -1362,21 +1385,226 @@ run() {
     fi
     printf '%s\n\033[?25h' "$title"
     # In a subshell: a command that stops (die) brings you back to the menu.
-    ( "cmd_$act" ${school:+"$school"} ) 2>&1 | tee -a "$ANSWER"
+    ( "$act" ${1+"$@"} ) 2>&1 | tee -a "$ANSWER"
+    RC="${PIPESTATUS[0]}"
     printf '\033[r\033[?25l'
 }
 
-# A school from the list, or every school at once: their ping, then the question again.
+# A list under one line of the menu: sub <title> "<what>|<label>"... The choice is in
+# ACT; it fails on "back".
+sub() {
+    local title="$1"; shift
+    pick "$title" "${@#*|}" "back"
+    [ "$PICK" -lt $# ] || return 1
+    shift "$PICK"
+    ACT="${1%%|*}"
+}
+
+# The whole of the last answer, for a question about it.
+show_answer() { printf '\033[H\033[J'; tr -d '\r' <"$ANSWER"; printf '\n'; }
+
+# A line typed under the menu, into LINE; it fails when it is left empty. Tab completes
+# file names.
+ask_line() {
+    LINE=""
+    printf '\033[?25h'
+    IFS= read -r -e -p "   $1 " LINE </dev/tty 2>/dev/tty || LINE=""
+    printf '\033[?25l'
+    LINE="${LINE#"${LINE%%[! ]*}"}"; LINE="${LINE%"${LINE##*[! ]}"}"
+    [ -n "$LINE" ]
+}
+
+# A file or folder that is there, into LINE. A window that a file is dragged into types
+# its path with quotes or backslashes, as a shell wants it.
+ask_path() {
+    while ask_line "$1 (enter to go back):"; do
+        case "$LINE" in \'*\'|\"*\") LINE="${LINE#?}"; LINE="${LINE%?}" ;; esac
+        case "$LINE" in "~/"*) LINE="$HOME/${LINE#\~/}" ;; esac
+        [ -e "$LINE" ] || LINE="$(printf '%s' "$LINE" | sed 's/\\\(.\)/\1/g')"
+        [ ! -e "$LINE" ] || return 0
+        printf '   There is nothing at %s.\n' "$LINE"
+    done
+    return 1
+}
+
+# menu_save <school> <structure, staff, roles, mapping or rollover>: that file, on this
+# computer, readable by you only.
+menu_save() {
+    local file part
+    lookup "$1"
+    reach   # first, so what it says does not end up in the file
+    file="$FILES_DIR/$SCHOOL/$2-$(date +%Y-%m-%d-%H%M%S).json"; part="$file.part"
+    mkdir -p "$FILES_DIR/$SCHOOL" && chmod 700 "$FILES_DIR" "$FILES_DIR/$SCHOOL" || die "cannot make the folder $FILES_DIR/$SCHOOL"
+    if ! ( umask 077; "cmd_$2" "$SCHOOL" >"$part" ); then rm -f "$part"; exit 1; fi
+    mv "$part" "$file"
+    say "Saved: $file"
+    say "Change it in a text editor, then choose \"apply a changed file\" here: that shows every change and asks first."
+}
+
+# menu_file <school> <name> <what it is>: get it as a file, or apply a changed one.
+menu_file() {
+    local APPROVAL="$APPROVAL"
+    sub "$3 of $1?" "get|get it as a file, on this computer" "put|apply a changed file: preview, ask, apply" || return 1
+    if [ "$ACT" = get ]; then run "$1" "$2, as a file" menu_save "$1" "$2"; return 0; fi
+    ask_path "The changed file" || return 1
+    set -- "$1" "$2" "$LINE"
+    if [ "$2" = roles ] && [ -z "$APPROVAL" ]; then
+        ask_line "Who approved it, or the approval's reference (enter to go back):" || return 1
+        APPROVAL="$LINE"
+    fi
+    run "$1" "$2" "cmd_$2" "$1" "$3"
+}
+
+menu_reports() {
+    local kind class="" term="" classes=() c
+    # The overview first: it stays on the screen while you choose, and it has the classes.
+    run "$1" reports cmd_reports "$1"
+    [ "$RC" -eq 0 ] || return 0
+    while IFS= read -r c; do classes+=("$c"); done < <(tr -d '\r' <"$ANSWER" | report_classes)
+    [ "${#classes[@]}" -gt 0 ] || return 0
+    sub "Which PDF files for $1?" "cards|term cards: one per pupil" \
+        "sheets|term sheets: one page per class, to copy into report books" \
+        "books|report books: the whole year per pupil" "blank-books|blank report books: to fill in by hand" || return 1
+    kind="$ACT"
+    SIZE="$(stty size </dev/tty 2>/dev/null)"
+    if [ $((${#classes[@]} + 6)) -le "${SIZE% *}" ]; then
+        pick "For which class?" "every class" "${classes[@]}" "back"
+        [ "$PICK" -le "${#classes[@]}" ] || return 1
+        if [ "$PICK" -eq 0 ]; then class=all; else class="${classes[$((PICK - 1))]}"; fi
+    else
+        ask_line "For which class, or all (enter to go back):" || return 1
+        class="$LINE"
+    fi
+    case "$kind" in cards|sheets) ask_line "Which term (enter for the current one):" && term="$LINE" ;; esac
+    run "$1" "reports $kind $class${term:+ $term}" cmd_reports "$1" "$kind" "$class" "$term"
+}
+
+menu_pupils() {
+    local pupil file grade=""
+    sub "Pupils of $1?" "pupil|a pupil: see the class, move, left the school, back again" \
+        "import|class lists: load pupils from files" "teachers|class teachers: set them from a list" \
+        "rollover|the new school year: its classes, and where the pupils go" || return 1
+    case "$ACT" in
+        pupil)
+            ask_line "The pupil's id, or first and last name (enter to go back):" || return 1
+            pupil="$LINE"
+            # the title does not repeat what was typed: the answers stay in the terminal
+            run "$1" pupil cmd_pupil "$1" "$pupil"
+            [ "$RC" -eq 0 ] || return 0
+            sub "And this pupil?" "move|move to another class of this year" "left|left the school" "back|is back at school" || return 0
+            if [ "$ACT" = move ]; then
+                ask_line "To which class, such as Grade 3 B (enter to go back):" || return 0
+                run "$1" "pupil move" cmd_pupil "$1" "$pupil" move "$LINE"
+            else
+                run "$1" "pupil $ACT" cmd_pupil "$1" "$pupil" "$ACT"
+            fi ;;
+        import)
+            ask_path "The folder with the class lists, or one list" || return 1
+            file="$LINE"
+            if [ -d "$file" ]; then run "$1" import cmd_import "$1" "$file"; return 0; fi
+            ask_line "Which grade, such as Grade 1 (enter to read it from the file's name):" && grade="$LINE"
+            [ -z "$grade" ] || ask_line "Which class, such as A (enter to go back):" || return 1
+            run "$1" import cmd_import "$1" "$file" "$grade" "${grade:+$LINE}" ;;
+        teachers)
+            ask_path "The list: grade, class, first name, last name per line" || return 1
+            run "$1" teachers cmd_teachers "$1" "$LINE" ;;
+        rollover) menu_file "$1" rollover "The new school year" ;;
+    esac
+}
+
+menu_settings() {
+    local kind key
+    sub "Settings of $1?" "settings|see them" "set|change one" \
+        "photo|the school photo on the login page" "logo|the school crest, on the login page and the reports" || return 1
+    case "$ACT" in
+        settings) run "$1" settings cmd_settings "$1" ;;
+        set)
+            # on the screen first: the names to choose from, and what each may be
+            run "$1" settings cmd_settings "$1"
+            [ "$RC" -eq 0 ] || return 0
+            show_answer
+            ask_line "Which setting (enter to go back):" || return 0
+            key="$LINE"
+            ask_line "Its new value (enter to go back):" || return 0
+            run "$1" "set $key" cmd_set "$1" "$key" "$LINE" ;;
+        photo|logo)
+            kind="$ACT"
+            sub "The $kind of $1?" "see|see what is set" "put|set another image" "remove|remove it" || return 1
+            case "$ACT" in
+                see) run "$1" "$kind" cmd_image "$kind" "$1" ;;
+                put) ask_path "The image: JPG, PNG or WebP" || return 1
+                     run "$1" "$kind" cmd_image "$kind" "$1" "$LINE" ;;
+                remove) run "$1" "$kind remove" cmd_image "$kind" "$1" remove ;;
+            esac ;;
+    esac
+}
+
+menu_school() {
+    local key
+    sub "The school $1?" "structure|structure: grades, subjects, classes, terms, timetable" \
+        "staff|staff: the accounts and their roles" "roles|roles: what each role may do" \
+        "curriculum|curriculum: see and install the bundled ones" \
+        "mapping|mapping: which Kolibri content teaches which skill" "search|search Kolibri content" \
+        "open|write down something not known yet" "confirm|something written down is settled" \
+        "setup|set up a fresh install from a school file" || return 1
+    case "$ACT" in
+        structure) menu_file "$1" structure "The structure" ;;
+        staff) menu_file "$1" staff "The staff" ;;
+        roles) menu_file "$1" roles "The roles" ;;
+        mapping) menu_file "$1" mapping "The content mapping" ;;
+        search)
+            ask_line "Which words (enter to go back):" || return 1
+            run "$1" "mapping search $LINE" cmd_mapping "$1" search "$LINE" ;;
+        curriculum)
+            run "$1" curriculum cmd_curriculum "$1"
+            [ "$RC" -eq 0 ] || return 0
+            show_answer
+            ask_line "Which one to install, by its name (enter to go back):" || return 0
+            run "$1" "curriculum $LINE" cmd_curriculum "$1" "$LINE" ;;
+        open)
+            ask_line "A short name for it, such as year.dates (enter to go back):" || return 1
+            key="$LINE"
+            ask_line "What is not known yet (enter to go back):" || return 1
+            run "$1" "open $key" cmd_open "$1" "$key" "$LINE" ;;
+        confirm)
+            run "$1" readiness cmd_readiness "$1"
+            [ "$RC" -eq 0 ] || return 0
+            show_answer
+            ask_line "Which one is settled, by its short name (enter to go back):" || return 0
+            run "$1" "confirm $LINE" cmd_confirm "$1" "$LINE" ;;
+        setup)
+            ask_path "The school file" || return 1
+            run "$1" setup cmd_setup "$1" "$LINE" ;;
+    esac
+}
+
+menu_support() {
+    sub "Support for $1?" "support|a sign-in link, 15 minutes" "done|remove the support account" || return 1
+    if [ "$ACT" = done ]; then run "$1" "support done" cmd_support_done "$1"; else run "$1" support cmd_support "$1"; fi
+}
+
+# A school from the list, or something for every school or for kubo itself, then the
+# question again.
 choose_school() {
+    local n="${#names[@]}"
     while :; do
-        pick "Which school?" "${names[@]}" "every school: up or not"
-        [ "$PICK" -eq "${#names[@]}" ] || { school="${names[$PICK]}"; return 0; }
-        run "" ping
+        pick "Which school?" "${names[@]}" "every school: up or not" "every school: usage, the last 4 weeks" \
+            "every school: the labs" "update kubo on this computer" "leave"
+        case "$((PICK - n))" in
+            0) run "" ping cmd_ping ;;
+            1) run "" usage cmd_usage ;;
+            2) run "" clients cmd_clients ;;
+            3) run "kubo" update cmd_update
+               # the kubo that is open now is still the old one
+               if grep -q '^Updated kubo' "$ANSWER"; then echo "Leave and open kubo again to use it." >>"$ANSWER"; fi ;;
+            4) exit 0 ;;
+            *) school="${names[$PICK]}"; return 0 ;;
+        esac
     done
 }
 
 cmd_menu() {
-    local names school act n
+    local names school act at=0 n="${#MENU[@]}"
     need_schools
     names=($(schools | awk '{print $1}'))
     [ "${#names[@]}" -gt 0 ] || die "no schools in the list"
@@ -1386,22 +1614,20 @@ cmd_menu() {
     trap leave_screen EXIT; trap 'exit 130' INT TERM
     printf '\033[?1049h\033[?25l\033[H\033[J'; SCREEN=1
     open_frames; TICK=0
-    if intro_due "${#names[@]}"; then intro; fi
+    if intro_due "$((${#names[@]} + 5))"; then intro; fi
     choose_school
-    pick "What for $school?" "${MENU_LABELS[@]}"
-    act="${MENU_ACTIONS[$PICK]}"
     while :; do
-        run "$school" "$act"
-        n=$(( ${#MENU_LABELS[@]} + 2 ))
-        PICK_AT=$((n - 1))
-        pick "Next, for $school?" "${MENU_LABELS[@]}" "another school" "leave"
-        case "$PICK" in
-            $((n - 1))) return 0 ;;
-            $((n - 2)))
-                choose_school
-                pick "What for $school?" "${MENU_LABELS[@]}" ;;
+        PICK_AT=$at
+        pick "What for $school?" "${MENU[@]#*|}" "another school" "leave"
+        [ "$PICK" -le "$n" ] || return 0
+        if [ "$PICK" -eq "$n" ]; then choose_school; at=0; continue; fi
+        at=$PICK   # where "back" comes back to
+        act="${MENU[$PICK]%%|*}"
+        case "$act" in
+            *+) "menu_${act%+}" "$school" || continue ;;
+            *) run "$school" "$act" "cmd_$act" "$school" ;;
         esac
-        act="${MENU_ACTIONS[$PICK]}"
+        at=$((n + 1))   # after an answer, "leave" is ready on enter
     done
 }
 
