@@ -828,6 +828,25 @@ cmd_mapping() {
 # outside every repo, and are removed from the server once copied. Making them
 # changes nothing, so there is no preview to approve.
 
+# What to run after the overview: its lines, with a class of this school as the example.
+reports_next() {
+    local class cmd
+    class="$(printf '%s\n' "$1" | awk '/ [0-9]+ pupils  / && !/marks kept outside KUBO$/ { sub(/ +[0-9]+ pupils  .*/, ""); sub(/^ +/, ""); print; exit }')"
+    [ -n "$class" ] || return 0
+    cmd="kubo reports $SCHOOL"
+    [ -z "$YEAR" ] || cmd="kubo --year $(shq "$YEAR") reports $SCHOOL"
+    say ""
+    say "To make them as PDF files on this computer:"
+    say "  $cmd cards all"
+    say "      term cards, one per pupil, for every class"
+    say "  $cmd cards $(shq "$class")"
+    say "      the same, for one class"
+    say "  $cmd sheets all"
+    say "      term sheets, one page per class with every mark, to copy into report books"
+    say "  $cmd books all"
+    say "      report books, the whole year per pupil (blank-books: empty, to fill in by hand)"
+}
+
 cmd_reports() {
     local what="${2:-}" class="${3:-}" term="${4:-}" all="" book="" blank="" sheet="" stamp folder local_dir out
     lookup "$1"
@@ -837,7 +856,7 @@ cmd_reports() {
     if [ -z "$what" ]; then
         head_ "Reports on $SCHOOL  ($TARGET)"
         out="$(remote 'php artisan kubo:reports ${1:+--year="$1"} ${2:+--json}' "$YEAR" "$JSON")" || fail 1 "$out"
-        if [ -n "$JSON" ]; then printf '{"school":%s,"command":"reports","reports":%s}\n' "$(jstr "$SCHOOL")" "$out"; else say "$out"; fi
+        if [ -n "$JSON" ]; then printf '{"school":%s,"command":"reports","reports":%s}\n' "$(jstr "$SCHOOL")" "$out"; else say "$out"; reports_next "$out"; fi
         return 0
     fi
     case "$what" in
@@ -917,7 +936,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.23.0"
+KUBO_VERSION="0.24.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
