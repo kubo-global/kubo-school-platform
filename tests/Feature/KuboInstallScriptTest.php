@@ -175,6 +175,22 @@ class KuboInstallScriptTest extends TestCase
         $this->assertSame(self::LINE."\n", $this->read('.config/kubo/schools'));
     }
 
+    #[Test]
+    public function it_makes_no_key_when_the_answer_is_no(): void
+    {
+        if (! is_executable('/usr/bin/script')) {
+            $this->markTestSkipped('Needs script, for a terminal.');
+        }
+        $pipe = 'cat '.escapeshellarg(self::SCRIPT).' | '.escapeshellarg($this->bash()).' -s -- '.implode(' ', self::SCHOOL);
+
+        [$code, $out] = $this->run_(['script', '-qec', $pipe, '/dev/null'], "n\n");
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('Create a new ssh key? [Y/n]', $out);
+        $this->assertStringContainsString('without an ssh key', $out);
+        $this->assertDirectoryDoesNotExist($this->home.'/.ssh');
+        $this->assertSame(self::LINE."\n", $this->read('.config/kubo/schools'));
+    }
+
     /** @return array<string, array{list<string>}> */
     public static function badSchools(): array
     {

@@ -43,7 +43,7 @@ It asks for the school: a short name, the server as `user@host`, and the app dir
 
 - It needs git and ssh, and never uses sudo.
 - It keeps a clone of this repo in `~/.local/share/kubo`, links kubo in `~/bin` or `~/.local/bin`, and adds that folder to your PATH if it is not there yet.
-- It never overwrites your school list, a local change in the clone, or an ssh key. It makes a key only when you have none.
+- It never overwrites your school list, a local change in the clone, or an ssh key. When you have no key, it asks before it makes one.
 - It ends by showing your public key. Send that line to whoever manages the school's server: the installer itself gives no access and connects to no school.
 - It is untested on WSL, where the schools' names may not resolve while Ziti runs on Windows.
 

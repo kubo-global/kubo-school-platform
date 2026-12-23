@@ -12,7 +12,7 @@
 #   ~/.local/share/kubo            a clone of the repo, which holds kubo
 #   ~/bin or ~/.local/bin          a link to kubo, plus a PATH line in your shell file if it needs one
 #   ~/.config/kubo/schools         one line for the school
-#   ~/.ssh/id_ed25519              an ssh key, only if you have none
+#   ~/.ssh/id_ed25519              an ssh key, only if you have none and say yes
 # Running it again updates kubo and leaves the rest as it is. It connects to
 # GitHub only, never to a school.
 #
@@ -59,7 +59,7 @@ school_names() {
 ask() {
     while :; do
         printf '%s ' "$1" >/dev/tty
-        read -r ANSWER </dev/tty || stop "no answer. Nothing was changed."
+        read -r ANSWER </dev/tty || stop "no answer. Run this again when you are ready."
         ANSWER="${ANSWER:-${3:-}}"
         if [[ "$ANSWER" =~ $2 ]]; then return; fi
         printf '  That does not look right, try again.\n' >/dev/tty
@@ -162,7 +162,8 @@ add_school() {
     say "Added $NAME to $SCHOOLS"
 }
 
-# Sets PUBLIC to the public half of the key ssh will offer; makes a key only when there is none.
+# Sets PUBLIC to the public half of the key ssh will offer. Offers to make a key only
+# when there is none; PUBLIC stays empty when the answer is no.
 find_key() {
     local key
     for key in id_ed25519 id_ed25519_sk id_ecdsa id_ecdsa_sk id_rsa; do
@@ -173,9 +174,14 @@ find_key() {
     if PUBLIC="$(ssh-add -L 2>/dev/null)"; then PUBLIC="${PUBLIC%%$'\n'*}"; return; fi
 
     key="$HOME/.ssh/id_ed25519"
+    if has_terminal; then
+        say "You have no ssh key yet. kubo needs one to reach a school's server."
+        ask "Create a new ssh key? [Y/n]" '^([Yy]|[Yy]es|[Nn]|[Nn]o)$' y
+        case "$ANSWER" in [Nn]*) PUBLIC=""; return ;; esac
+    fi
     mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
     if has_terminal; then
-        say "Making an ssh key. Choose a passphrase that protects it on this computer."
+        say "Choose a passphrase that protects the key on this computer."
         ssh-keygen -q -t ed25519 -f "$key" </dev/tty || stop "no ssh key was made. Run this again."
     else
         ssh-keygen -q -t ed25519 -N "" -f "$key" </dev/null || stop "no ssh key was made."
@@ -196,12 +202,20 @@ main() {
     find_key
 
     say ""
-    say "kubo is installed. Your public ssh key:"
-    say ""
-    say "$PUBLIC"
-    say ""
-    say "Next:"
-    say "  1. Send that line to whoever manages the school's server, who gives it access."
+    if [ -n "$PUBLIC" ]; then
+        say "kubo is installed. Your public ssh key:"
+        say ""
+        say "$PUBLIC"
+        say ""
+        say "Next:"
+        say "  1. Send that line to whoever manages the school's server, who gives it access."
+    else
+        say "kubo is installed, without an ssh key."
+        say ""
+        say "Next:"
+        say "  1. Make an ssh key, or run this again to have one made. Send its public line to"
+        say "     whoever manages the school's server, who gives it access."
+    fi
     say "  2. Turn Ziti on."
     [ -z "$NEW_TERMINAL" ] || say "     Open a new terminal, so it finds kubo."
     say "  3. kubo ping                  does the server answer"
