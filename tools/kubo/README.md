@@ -82,6 +82,8 @@ It reads only the school list on your own computer and never connects to a schoo
 
 `~/.config/kubo/schools` has one line per school: `<name> <user@host> <app dir> [<web address>]`, with the hostnames your Ziti identity shows. The web address is only for `kubo support`; without one, an ssh host `rpi.<school>.<domain>` gives `https://<school>.<domain>`.
 
+kubo checks the list each time it reads it and warns, with the line number, about a school that is in it twice, a line that misses something, two schools with the same server and app directory, and a server, app directory or web address that cannot be right. It only warns: it never changes your list, and the command goes on. Of a school that is in it twice, only the first line counts. `kubo list --json` gives the same warnings as `problems`.
+
 The school list, school files and class or teacher lists stay on your own machine. They hold hostnames and the names of real people, and this repo is public. `tools/kubo/.gitignore` keeps a `schools` file and a `schools.d/` folder next to kubo out of git.
 
 ## How it works
