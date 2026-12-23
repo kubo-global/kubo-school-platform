@@ -248,9 +248,36 @@ need_schools() {
     [ -n "$KUBO_SCHOOLS" ] && [ -f "$KUBO_SCHOOLS" ] || die "no school list (looked in ~/.config/kubo/schools and next to kubo)"
 }
 
+# One line per school: a name that comes back later in the list is left out.
 schools() {
     need_schools
-    sed -e 's/#.*//' "$KUBO_SCHOOLS" | awk 'NF >= 3 { print $1, $2, $3, $4 }'
+    sed -e 's/#.*//' "$KUBO_SCHOOLS" | awk 'NF >= 3 && !seen[$1]++ { print $1, $2, $3, $4 }'
+}
+
+# What is wrong in the school list, one line each; nothing when it is fine. It only
+# reads the file: what to do about it is for the person whose list it is.
+schools_problems() {
+    [ -n "$KUBO_SCHOOLS" ] && [ -f "$KUBO_SCHOOLS" ] || return 0
+    sed -e 's/#.*//' "$KUBO_SCHOOLS" | awk '
+        function bad(what) { printf "line %d: %s\n", NR, what }
+        NF == 0 { next }
+        NF < 3 { bad("needs a name, user@host and an app directory. This line is not used."); next }
+        $1 in line { bad($1 " is already on line " line[$1] ", and that is the one used. Remove one of the two."); next }
+        { line[$1] = NR }
+        ($2, $3) in school { bad($1 " has the same server and app directory as " school[$2, $3] ".") }
+        { if (!(($2, $3) in school)) school[$2, $3] = $1 }
+        $2 !~ /^[^@]+@[^@]+$/ { bad("the server of " $1 " must look like user@host, not " $2 ".") }
+        $3 !~ /^\// { bad("the app directory of " $1 " must be a full path, such as /var/www/kubo-app, not " $3 ".") }
+        NF > 3 && $4 !~ /^https?:\/\/[^\/]/ { bad("the web address of " $1 " must start with https://, not " $4 ".") }
+        NF > 4 { bad("has more than a name, user@host, app directory and web address. Are two lines stuck together?") }'
+}
+
+# Warns on stderr, so a --json answer stays one answer, and never stops a command.
+lint_schools() {
+    local problem
+    schools_problems | while IFS= read -r problem; do
+        printf 'kubo: %s, %s\n' "$KUBO_SCHOOLS" "$problem" >&2
+    done
 }
 
 # Sets TARGET and APP for a school name, or stops.
@@ -890,7 +917,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.22.0"
+KUBO_VERSION="0.23.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1646,7 +1673,7 @@ cmd_list() {
                 "$(jstr "$name")" "$(jstr "$target")" "$(jstr "$app")" "$(jstr "$web")"
             sep=1
         done
-        printf ']}\n'
+        printf '],"problems":%s}\n' "$(schools_problems | jlines)"
         return
     fi
     schools | awk '{ printf "%-12s %-40s %s\n", $1, $2, $3 }'
@@ -2713,6 +2740,12 @@ case "$COMMAND" in import|structure|reports) ;; *) [ -z "$YEAR" ] || fail 2 "--y
 case "$COMMAND" in clients|client|"") ;; *) [ -z "$DEMO$TURN" ] || fail 2 "--demo and --turn are for clients and client." ;; esac
 case "$TURN" in ""|left|right|around) ;; *) fail 2 "--turn is left, right or around." ;; esac
 [ -z "$DEMO" ] || CMDLINE="$CMDLINE --demo"
+
+# Before any command that reads the school list.
+case "${1:-}" in
+    commands|update|completion|banner|-v|--version|version|-h|--help|help) ;;
+    *) lint_schools ;;
+esac
 
 case "${1:-}" in
     status) cmd_status "${2:-}" ;;
