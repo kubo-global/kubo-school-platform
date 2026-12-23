@@ -52,6 +52,7 @@
 #   kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
 #   kubo support <school> done remove the KUBO Support account again
 #   kubo ssh <school>          a shell on the server
+#   kubo completion zsh|bash   completion for your shell: eval "$(kubo completion zsh)" in ~/.zshrc
 #   kubo commands [--json]     every command, what it changes and how it asks
 #
 # For agents, the same contract as the bextrust CLI: --json (or KUBO_JSON=1) gives
@@ -112,11 +113,12 @@ fail() {
 }
 die() { fail 1 "$*"; }
 
+# usage 0 is the help. usage 2 [<message>] is for a line kubo cannot read: the commands,
+# then what was wrong, last so that it is still on the screen.
 usage() {
     if [ "${1:-0}" -ne 0 ]; then
-        [ -z "$JSON" ] || fail 2 "not a kubo command line." "kubo commands --json"
-        sed -n '3,/^#$/p' "$0" | sed 's/^# \{0,1\}//' >&2
-        exit 2
+        [ -n "$JSON" ] || { sed -n '3,/^#   kubo commands/p' "$0" | sed 's/^# \{0,1\}//'; echo; } >&2
+        fail 2 "${2:-not a kubo command line: $CMDLINE}" "$([ -z "$JSON" ] || echo "kubo commands --json")"
     fi
     if [ -n "$JSON" ]; then cmd_commands; exit 0; fi
     sed -n '3,/^# --approval/p' "$0" | sed 's/^# \{0,1\}//'
@@ -887,7 +889,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.20.1"
+KUBO_VERSION="0.21.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -2548,8 +2550,102 @@ confirm|<school> <key>|true|no|a gap written down is settled
 support|<school>|true|digest|a KUBO Support account and a sign-in link, 15 minutes; one yes gives one link
 support done|<school>|true|no|remove the KUBO Support account
 ssh|<school>|false|person|a shell on the server
+completion|<zsh or bash>|false|person|completion for a shell: commands, schools and what comes after them
 commands||false|no|this list
 version||false|no|the version of kubo'
+
+# --- completion ------------------------------------------------------------------
+# The shell's part is small: it hands the words on the line to `kubo completion words`,
+# which prints what can come next, one per line. @files stands for the shell's own files.
+# It reads the catalog and the school list on this machine, and never asks a server.
+
+cmd_completion() {
+    case "${1:-}" in
+        words) shift; completion_words "$@"; return ;;
+        zsh|bash) [ -z "${2:-}" ] || usage 2 ;;
+        *) fail 2 "usage: kubo completion zsh or kubo completion bash" ;;
+    esac
+    [ -z "$JSON" ] || fail 2 "kubo completion is a script for a person's shell."
+    if [ "$1" = zsh ]; then
+        cat <<'EOF_ZSH'
+#compdef kubo
+# In ~/.zshrc, after compinit: eval "$(kubo completion zsh)"
+_kubo() {
+    local -a next
+    next=("${(@f)$(kubo completion words -- "${(@)words[2,CURRENT-1]}" "$PREFIX" 2>/dev/null)}")
+    if (( ${next[(Ie)@files]} )); then _files; fi
+    next=("${(@)next:#(@files|)}")
+    if (( $#next )); then compadd -a next; fi
+}
+if [ "${funcstack[1]}" = _kubo ]; then _kubo "$@"; else compdef _kubo kubo; fi
+EOF_ZSH
+    else
+        cat <<'EOF_BASH'
+# In ~/.bashrc: eval "$(kubo completion bash)"
+_kubo() {
+    local cur="${COMP_WORDS[COMP_CWORD]}" next files=""
+    COMPREPLY=()
+    while IFS= read -r next; do
+        case "$next" in
+            @files) files=1 ;;
+            "$cur"*) COMPREPLY+=("$next") ;;
+        esac
+    done < <(kubo completion words -- "${COMP_WORDS[@]:1:COMP_CWORD-1}" "$cur" 2>/dev/null)
+    if [ -n "$files" ]; then
+        # bash 3.2 has no compopt, so there the spaces in a name are escaped here.
+        compopt -o filenames 2>/dev/null || files=escape
+        while IFS= read -r next; do
+            [ "$files" = 1 ] || next="$(printf '%q' "$next")"
+            COMPREPLY+=("$next")
+        done < <(compgen -f -- "$cur")
+    fi
+}
+complete -F _kubo kubo
+EOF_BASH
+    fi
+}
+
+# completion_words <the words before the cursor...> <the word being typed>
+completion_words() {
+    local words before="" args
+    words=()
+    while [ $# -gt 1 ]; do
+        case "$1" in
+            --apply|--approval|--year|--turn) if [ $# -eq 2 ]; then before="$1"; else shift; fi ;;
+            -*) ;;
+            *) words+=("$1") ;;
+        esac
+        shift
+    done
+    if [ -n "$before" ]; then [ "$before" != --turn ] || printf '%s\n' left right around; return; fi
+    case "${1:-}" in -*) printf '%s\n' --json --yes --apply --approval --year --demo --turn; return ;; esac
+
+    set -- ${words[@]+"${words[@]}"}
+    if [ $# -eq 0 ]; then
+        printf '%s\n' "$CATALOG" | awk -F'[| ]' '!seen[$1]++ { print $1 }'
+        echo help
+        return
+    fi
+    if [ $# -eq 1 ]; then
+        args="$(printf '%s\n' "$CATALOG" | awk -F'|' -v c="$1" '$1 == c { print $2; exit }')"
+        case "$args" in
+            "<school>"*|"[<school>"*) if [ -f "$KUBO_SCHOOLS" ]; then schools | awk '{ print $1 }'; fi ;;
+            "<zsh or bash>") printf '%s\n' zsh bash ;;
+        esac
+        return
+    fi
+    case "$#:$1:${3:-}:${4:-}" in
+        2:setup::|2:structure::|2:rollover::|2:roles::|2:staff::|2:teachers::|2:import::) echo @files ;;
+        2:photo::|2:logo::) printf '%s\n' remove @files ;;
+        2:mapping::) printf '%s\n' search @files ;;
+        2:reports::) printf '%s\n' cards sheets books blank-books ;;
+        3:reports:*) echo all ;;
+        3:pupil:*) printf '%s\n' move left back ;;
+        2:support::) echo done ;;
+        2:clients::|3:client:*) echo do ;;
+        3:clients:do:|4:client:*:do) printf '%s\n' "${CLIENT_ACTS[@]}" ;;
+    esac
+}
 
 cmd_commands() {
     if [ -z "$JSON" ]; then
@@ -2624,9 +2720,10 @@ case "${1:-}" in
     list)   cmd_list ;;
     ping)   [ -z "${2:-}" ] || usage 2; cmd_ping ;;
     commands) cmd_commands ;;
+    completion) shift; cmd_completion "$@" ;;
     "") if [ -z "$JSON" ] && [ -t 0 ] && [ -t 1 ] && [ -z "${KUBO_PLAIN:-}" ]; then cmd_menu; else usage 0; fi ;;
     banner) [ -z "$JSON" ] || fail 2 "the banner is for a person at a terminal."; cmd_banner ;;
     -v|--version|version) if [ -n "$JSON" ]; then printf '{"version":%s}\n' "$(jstr "$KUBO_VERSION")"; else say "kubo $KUBO_VERSION"; fi ;;
     -h|--help|help) usage 0 ;;
-    *) usage 2 ;;
+    *) usage 2 "there is no command '$1'." ;;
 esac
