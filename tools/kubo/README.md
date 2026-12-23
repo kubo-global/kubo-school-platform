@@ -33,6 +33,22 @@ kubo ssh <school>          a shell on the server, in the app directory
 
 ## Install
 
+With Ziti installed, on macOS or Linux:
+
+```
+curl -fsSL https://raw.githubusercontent.com/kubo-global/kubo-school-platform/main/tools/kubo/install.sh | bash
+```
+
+It asks for the school: a short name, the server as `user@host`, and the app directory. To give them without questions, end the line with `| bash -s -- <name> <user@host> <app dir>`. The same line later updates kubo, and with another school's details it adds that school.
+
+- It needs git and ssh, and never uses sudo.
+- It keeps a clone of this repo in `~/.local/share/kubo`, links kubo in `~/bin` or `~/.local/bin`, and adds that folder to your PATH if it is not there yet.
+- It never overwrites your school list, a local change in the clone, or an ssh key. It makes a key only when you have none.
+- It ends by showing your public key. Send that line to whoever manages the school's server: the installer itself gives no access and connects to no school.
+- It is untested on WSL, where the schools' names may not resolve while Ziti runs on Windows.
+
+### By hand
+
 From a checkout of this repo, so a `git pull` also updates kubo:
 
 ```
@@ -41,7 +57,11 @@ ln -sf "$PWD/tools/kubo/kubo" ~/bin/kubo
 cp tools/kubo/examples/schools ~/.config/kubo/schools
 ```
 
-Then put your schools in `~/.config/kubo/schools`, one line each: `<name> <user@host> <app dir> [<web address>]`, with the hostnames your Ziti identity shows. The web address is only for `kubo support`; without one, an ssh host `rpi.<school>.<domain>` gives `https://<school>.<domain>`. `~/bin` must be on your PATH; if it is not, add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
+`~/bin` must be on your PATH; if it is not, add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc` or `~/.bashrc`.
+
+### The school list
+
+`~/.config/kubo/schools` has one line per school: `<name> <user@host> <app dir> [<web address>]`, with the hostnames your Ziti identity shows. The web address is only for `kubo support`; without one, an ssh host `rpi.<school>.<domain>` gives `https://<school>.<domain>`.
 
 The school list, school files and class or teacher lists stay on your own machine. They hold hostnames and the names of real people, and this repo is public. `tools/kubo/.gitignore` keeps a `schools` file and a `schools.d/` folder next to kubo out of git.
 
