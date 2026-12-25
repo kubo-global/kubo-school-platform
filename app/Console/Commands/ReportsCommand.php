@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Reporting\Services\MarksOverview;
 use App\Domain\Reporting\Services\ReportFiles;
 use App\Domain\Reporting\Services\ReportReadiness;
 use App\Models\Enrollment;
@@ -23,6 +24,7 @@ use RuntimeException;
  *   kubo:reports "Grade 3 - A" --term="Term 2"   that class's term cards
  *   kubo:reports --all                        term cards for every class
  *   kubo:reports --all --sheet                term sheets: a class's term marks on one page, to copy into report books
+ *   kubo:reports --all --overview             what the reports will be made of, in counts, for the school to check first
  *   kubo:reports --all --book [--blank]       report books (blank ones to fill in by hand)
  *
  * The files hold pupils' names and marks: personal data of minors. They are
@@ -37,6 +39,7 @@ class ReportsCommand extends Command
         {--all : Every class of the year}
         {--term= : The term, by name; the current term when left out}
         {--sheet : Term sheets (the term marks of a class on one page) instead of term cards}
+        {--overview : The marks overview: tests, exams, empty and absent marks per class and subject, without names}
         {--book : Report books (the year per pupil) instead of term cards}
         {--blank : With --book: blank books to fill in by hand}
         {--year= : Another school year, by name; the latest when left out}
@@ -45,7 +48,7 @@ class ReportsCommand extends Command
 
     protected $description = 'Term cards and report books as PDF files, per class or for every class, with how ready each class is.';
 
-    public function handle(ReportFiles $files, ReportReadiness $readiness): int
+    public function handle(ReportFiles $files, ReportReadiness $readiness, MarksOverview $overview): int
     {
         try {
             if (! School::first()) {
@@ -59,6 +62,9 @@ class ReportsCommand extends Command
             $sheet = (bool) $this->option('sheet');
             if ($book && $sheet) {
                 throw new InvalidArgumentException('--sheet and --book are two kinds of file: give one.');
+            }
+            if ($this->option('overview') && ($book || $sheet)) {
+                throw new InvalidArgumentException('--overview is a file of its own: leave out --sheet and --book.');
             }
             $blank = $book && $this->option('blank');
             if ($this->option('blank') && ! $book) {
@@ -99,6 +105,9 @@ class ReportsCommand extends Command
             $folder = $this->option('out') ?: storage_path('app/reports/'.now()->format('Y-m-d-His'));
             if (! is_dir($folder) && ! @mkdir($folder, 0700, true)) {
                 throw new RuntimeException("Cannot make the folder {$folder}.");
+            }
+            if ($this->option('overview')) {
+                return $this->overview($overview, $chosen, $leftOut, $year, $term, $folder);
             }
             $written = [];
             foreach ($chosen as $offering) {
@@ -144,6 +153,40 @@ class ReportsCommand extends Command
 
             return self::FAILURE;
         }
+    }
+
+    /** One file for the chosen classes, and the same checks as text: counts, so they can be read here. */
+    private function overview(MarksOverview $overview, Collection $chosen, array $leftOut, Schoolyear $year, Term $term, string $folder): int
+    {
+        if ($chosen->isEmpty()) {
+            throw new RuntimeException("No classes in {$year->name} have marks in KUBO.");
+        }
+        $school = School::first();
+        $what = $this->option('all') ? 'all classes' : $chosen->first()->displayName();
+        $path = $folder.'/'.str_replace(['/', '\\'], '-', "Marks overview {$what} {$term->name}.pdf");
+        file_put_contents($path, $overview->pdf($chosen, $term, $school)->output());
+        chmod($path, 0600);
+        $classes = $chosen->map(fn ($o) => $overview->forClass($o, $term, $school))->values()->all();
+
+        if ($this->option('json')) {
+            return $this->json(['year' => $year->name, 'term' => $term->name, 'kind' => 'marks overview', 'folder' => $folder,
+                'files' => [['file' => $path]], 'rule' => $overview->rule($school), 'classes' => $classes] + ($leftOut ? ['left_out' => $leftOut] : []));
+        }
+        $this->line("{$year->name}, {$term->name}:");
+        foreach ($classes as $c) {
+            $this->line("  {$c['class']}, {$c['pupils']} pupils".($c['checks'] ? '' : ': nothing to check'));
+            foreach ($c['checks'] as $check) {
+                $this->line("    - {$check}");
+            }
+        }
+        if ($leftOut) {
+            $this->line('Left out, marks kept outside KUBO: '.implode(', ', $leftOut).'.');
+        }
+        $this->line($path);
+        $this->line("folder: {$folder}");
+        $this->line('Counts only, no names and no marks of a pupil. Give it to the school to check before the reports are made.');
+
+        return self::SUCCESS;
     }
 
     private function year(): Schoolyear

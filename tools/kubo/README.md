@@ -186,6 +186,7 @@ This list is the key to every other permission, so two things are stricter than 
 
 It names no pupils. The same checks are on the Prepare reports screen, where they can be fixed. Below the list are the commands that make the files, ready to copy:
 
+- `kubo reports <school> overview all` makes the marks overview: per class and subject how many tests and exams there are, how many marks are empty or absent, and how many pupils get a term mark. Give it to the school before the reports are made, so it can compare with its own mark books. It holds counts only, no names and no pupil's marks. It is also on the Prepare reports and By term screens.
 - `kubo reports <school> cards "Grade 3 - A" "Term 2"` makes that class's term cards. Leave out the term for the current one.
 - `kubo reports <school> cards all` makes the cards of every class, one file per class.
 - `kubo reports <school> sheets all` makes term sheets: the term marks of a class on one page, ranked, with the mark per subject, total, average and position. A school with pre-printed report books copies from it, one sheet per class instead of one card per pupil. It is the same sheet as **Term sheet (PDF)** on the By term screen. A pupil with no marks for the term is left off a sheet or a set of cards, and the output says how many, under the school year and term the files are for.

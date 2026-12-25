@@ -41,6 +41,7 @@ class KuboReportsTest extends TestCase
         $out = $this->reports(self::OVERVIEW, 'reports', 'one');
 
         $this->assertStringContainsString(self::OVERVIEW."\nTo make them as PDF files on this computer:\n", $out);
+        $this->assertStringContainsString("  kubo reports one overview all\n", $out);
         $this->assertStringContainsString("  kubo reports one cards all\n", $out);
         $this->assertStringContainsString("  kubo reports one cards 'Grade 3 - Class 1'\n", $out, 'the first class that has cards');
         $this->assertStringContainsString("  kubo reports one sheets all\n", $out);
