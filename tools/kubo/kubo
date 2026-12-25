@@ -65,6 +65,10 @@
 # and refuses if it changed since; --yes is for a person who has read it.
 # --year <name> points import, structure and reports at another school year, such as the
 # new one a rollover made.
+# A big change (deploy, setup, structure, rollover, import) asks a person for the
+# school's name instead of y, and says so when the school is saving marks or a
+# register right now. All but setup, which starts from nothing, back up first.
+# More: docs/working-safely.md in the KUBO repo.
 # --approval <ref> keeps the approval (e.g. a Bextrust ask) on the server's receipt.
 #
 # Ziti must be on (Ziti Desktop Edge on a Mac or Windows, ziti-edge-tunnel on Linux), with the identity and services the KUBO network
@@ -194,15 +198,56 @@ ask_yes() {
     cleanup; say "Stopped. Nothing was changed."; exit 1
 }
 
+# A change that touches many pupils or classes at once, or takes KUBO down for a
+# moment, sets BIG. Then a person types the school's name instead of y: a y is
+# typed without reading after the tenth time, and it fits every school. The
+# commands that change the school's data also make a backup before they apply.
+BIG=""
+ask_name() {
+    local answer
+    printf '\n%s\nThis is a big change. Type %s to go ahead, or press enter to stop: ' "$1" "$SCHOOL"
+    read -r answer || true
+    answer="$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]' | tr -d ' \r')"
+    [ "$answer" = "$(printf '%s' "$SCHOOL" | tr '[:upper:]' '[:lower:]')" ] && return 0
+    cleanup
+    [ -z "$answer" ] || say "That is not $SCHOOL."
+    say "Stopped. Nothing was changed."; exit 1
+}
+ask() { if [ -n "$BIG" ]; then ask_name "$1"; else ask_yes "$1"; fi; }
+
+# Is the school at work in KUBO right now? Said before a big change, never in its
+# way: the person decides, and a server that cannot tell says nothing.
+IN_USE_SCRIPT='
+php artisan tinker --execute='"'"'
+foreach (["marks" => App\Models\AssessmentScore::class, "a register" => App\Models\Attendance::class] as $what => $model) {
+    try { $at = $model::max("updated_at"); } catch (Throwable $e) { continue; }
+    $minutes = $at ? (int) floor(abs(now()->diffInMinutes(Illuminate\Support\Carbon::parse($at)))) : null;
+    if ($minutes !== null && $minutes <= 30) { echo "IN-USE $minutes $what\n"; break; }
+}
+'"'"' 2>/dev/null | grep "^IN-USE "
+'
+in_use() {
+    local seen note
+    [ -n "$BIG" ] || return 0
+    seen="$(remote "$IN_USE_SCRIPT" | head -n 1)" || true
+    case "$seen" in "IN-USE "*) ;; *) return 0 ;; esac
+    seen="${seen#IN-USE }"
+    note="The school is working in KUBO: someone saved ${seen#* } in the last half hour (${seen%% *} min ago). Better wait until after school."
+    say ""; say "$note"
+    PREVIEW="$PREVIEW
+$note"
+}
+
 # After a preview with digest $1; $2 is the question for a person.
 go_ahead() {
+    in_use
     if [ -n "$APPLY" ]; then
         [ "$APPLY" = "$1" ] && return 0
         cleanup
         fail 1 "this is no longer what was previewed: the preview now gives digest $1. Nothing was changed." "$CMDLINE"
     fi
     [ -z "$YES" ] || return 0
-    if [ -z "$JSON" ] && [ -t 0 ]; then ask_yes "$2"; return 0; fi
+    if [ -z "$JSON" ] && [ -t 0 ]; then ask "$2"; return 0; fi
     cleanup
     waits "$1"
 }
@@ -211,9 +256,10 @@ go_ahead() {
 # terminal ($1 the question; without one, a person who typed it has said it).
 needs_yes() {
     [ -z "$APPLY" ] || fail 2 "$COMMAND has no digest yet; a person who has read the preview says --yes." "$CMDLINE --yes"
+    in_use
     [ -z "$YES" ] || return 0
     if [ -z "$JSON" ] && [ -t 0 ]; then
-        [ -z "${1:-}" ] || ask_yes "$1"
+        [ -z "${1:-}" ] || ask "$1"
         return 0
     fi
     waits ""
@@ -450,12 +496,12 @@ record_backup() {
 backup() {
     local remote_file local_dir file
     say "Backing up the database..."
-    remote_file="$(remote "$BACKUP_SCRIPT")" || { record_backup failed 0 "" "the dump failed on the server"; die "backup failed on the server; nothing was changed."; }
+    remote_file="$(remote "$BACKUP_SCRIPT")" || { record_backup failed 0 "" "the dump failed on the server"; cleanup; die "backup failed on the server; nothing was changed."; }
     remote_file="$(printf '%s' "$remote_file" | tail -1)"
     local_dir="$BACKUP_DIR/$SCHOOL"
     file="$local_dir/$(basename "$remote_file")"
     mkdir -p "$local_dir"
-    scp -q $SSH_OPTS "$TARGET:$remote_file" "$local_dir/" || { record_backup failed 0 "" "copying the dump off the server failed"; die "the dump is on the server ($remote_file) but copying it here failed."; }
+    scp -q $SSH_OPTS "$TARGET:$remote_file" "$local_dir/" || { record_backup failed 0 "" "copying the dump off the server failed"; cleanup; die "the dump is on the server ($remote_file) but copying it here failed. Nothing was changed."; }
     BACKUP_LINES="$(printf '  on the server: %s\n  on this Mac:   %s  (%s)' "$remote_file" "$file" "$(du -h "$file" | cut -f1 | tr -d ' ')")"
     say "$BACKUP_LINES"
     record_backup success "$(wc -c <"$file" | tr -d ' ')" "$(basename "$remote_file")" ""
@@ -576,6 +622,7 @@ cmd_deploy() {
     digest="$(printf '%s\n' "$preview" | awk '/^digest: / {print $2}')"
     now="$(remote 'git rev-parse --short HEAD')"
 
+    BIG=1
     # deploy.sh puts exactly the previewed commit live. A server whose deploy.sh
     # is older deploys main as it is, and the check below says if that differs.
     if [ -n "$digest" ]; then
@@ -690,6 +737,7 @@ cmd_setup() {
     [ -n "$digest" ] || { cleanup; die "the preview gave no digest; nothing was changed."; }
     PREVIEW="$(printf '%s\n' "$preview" | grep -v '^digest: ')"
 
+    BIG=1
     go_ahead "$digest" "Set up $SCHOOL like this?"
     DIGEST="$digest"
     out="$(remote 'php artisan kubo:install "$HOME/$1/school.json" --apply --digest="$2" --by="$3" ${4:+--approval="$4"}; rc=$?; rm -rf "$HOME/$1"; exit $rc' \
@@ -793,8 +841,10 @@ school_file() {
     [ "$name" != roles ] || [ -n "$APPROVAL" ] \
         || { cleanup; fail 1 "role permissions change only with an approval. Nothing was changed." "kubo --approval <ref> roles $SCHOOL $file"; }
 
+    case "$name" in structure|rollover) BIG=1; question="Back up, then: $question" ;; esac
     go_ahead "$digest" "$question"
     DIGEST="$digest"
+    [ -z "$BIG" ] || backup
     out="$(remote 'php artisan "kubo:$1" "$HOME/$2" --apply --digest="$3" --by="$4" ${5:+--approval="$5"} ${6:+--year="$6"}; rc=$?; rm -f "$HOME/$2"; exit $rc' \
         "$name" "$tmp" "$digest" "$(by)" "$APPROVAL" "$YEAR")" || fail 1 "not applied: $out"
     say "$out"
@@ -984,7 +1034,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.27.0"
+KUBO_VERSION="0.28.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1734,8 +1784,10 @@ cmd_import() {
     # One digest for all the lists: each list's own, with its class, in order.
     all="$(i=0; while [ "$i" -lt "$n" ]; do printf '%s\t%s\t%s\n' "${grades[$i]}" "${classes[$i]}" "${digests[$i]}"; i=$((i + 1)); done | sha256)"
 
-    go_ahead "$all" "Import these $n class lists into $SCHOOL?"
+    BIG=1
+    go_ahead "$all" "Back up, then import these $n class lists into $SCHOOL?"
     DIGEST="$all"
+    backup
     i=0
     while [ "$i" -lt "$n" ]; do
         out="$(remote 'php artisan kubo:import "$HOME/$1" --grade="$2" --class="$3" --apply --digest="$4" --by="$5" ${6:+--approval="$6"} ${7:+--year="$7"}' \
