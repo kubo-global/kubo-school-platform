@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\NewInterfaceControllers;
 
+use App\Domain\Reporting\Services\MarksOverview;
 use App\Domain\Reporting\Services\ResultAnalysis;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
@@ -293,6 +294,16 @@ class TermResultController extends Controller
         [$pdf, $name] = $files->classTermSheet($offering, $term);
 
         return $pdf->download($name);
+    }
+
+    /** What the class's reports will be made of, in counts, for the school to check first. */
+    public function marksOverview(Request $request, Offering $offering, MarksOverview $overview)
+    {
+        $term = $this->requestedTerm($offering, $request);
+        abort_unless($term, 404);
+
+        return $overview->pdf(collect([$offering->load('grade', 'schoolyear')]), $term, School::first())
+            ->download("Marks overview {$offering->displayName()} {$term->name}.pdf");
     }
 
     /**

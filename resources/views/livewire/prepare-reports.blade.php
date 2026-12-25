@@ -51,6 +51,12 @@
     </div>
   @endif
 
+  @if ($termId)
+    <p class="mb-4 text-sm text-gray-600">Let the school check first:
+      <a href="{{ route('term-grid.marks-overview', [$offering, 'term' => $termId]) }}" target="_blank" rel="noopener" class="text-indigo-600 hover:underline">Marks overview (PDF)</a>
+      shows how many tests and exams there are per subject, and what is empty.</p>
+  @endif
+
   @if ($rows->isEmpty())
     <p class="text-sm text-gray-500 italic">No pupils ranked for this term yet. Enter marks first.</p>
   @else
