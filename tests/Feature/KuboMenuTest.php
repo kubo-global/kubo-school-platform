@@ -32,6 +32,8 @@ class KuboMenuTest extends TestCase
     {
         $this->home = sys_get_temp_dir().'/kubo-menu-'.bin2hex(random_bytes(6));
         mkdir($this->home.'/bin', 0700, true);
+        mkdir($this->home.'/.config/kubo', 0700, true);
+        file_put_contents($this->home.'/.config/kubo/may', "one all\n");
         file_put_contents($this->home.'/schools', "one kubo@one.example /srv/kubo\ntwo kubo@two.example /srv/kubo\n");
         file_put_contents($this->home.'/overview', self::OVERVIEW);
         file_put_contents($this->home.'/bin/ssh', <<<'SH'
@@ -69,7 +71,8 @@ class KuboMenuTest extends TestCase
         $start = strpos($kubo, "\nMENU=(");
         $menu = substr($kubo, $start, strpos($kubo, '# --- import ---') - $start);
         // A list and a help are what the menu itself is; one client is picked in the clients' room.
-        $elsewhere = ['list', 'client', 'completion', 'commands', 'version'];
+        // What a computer may do is typed on purpose, not picked in passing.
+        $elsewhere = ['list', 'client', 'may', 'completion', 'commands', 'version'];
 
         preg_match("/^CATALOG='(.*?)'$/ms", $kubo, $catalog);
         $missing = [];
@@ -164,6 +167,19 @@ class KuboMenuTest extends TestCase
         $this->assertCount(1, $files);
         $this->assertSame("{\"grades\": []}\n", file_get_contents($files[0]));
         $this->assertSame(0600, fileperms($files[0]) & 0777);
+    }
+
+    #[Test]
+    public function a_shell_on_a_school_you_may_only_look_at_says_why_not(): void
+    {
+        $this->open();
+        $this->answer('Which school?', self::DOWN."\r");
+        preg_match('/^MENU=\((.*?)^\)/ms', file_get_contents(__DIR__.'/../../tools/kubo/kubo'), $menu);
+        $this->answer('What for two?', str_repeat(self::DOWN, preg_match_all('/^    "/m', $menu[1]) - 1)."\r");
+        $this->answer('may only look at two', '');
+        $this->answer('What for two?', "\r");
+        $this->assertStringContainsString('kubo may two all', $this->closed());
+        $this->assertSame('', $this->ran());
     }
 
     private function open(): void
