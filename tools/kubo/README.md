@@ -28,6 +28,7 @@ kubo open <school> <key> <note>   write down something not known yet
 kubo confirm <school> <key>       it is settled
 kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
 kubo support <school> done remove the KUBO Support account again
+kubo wifi <school>         the name and password of the Wi-Fi the server makes
 kubo ssh <school>          a shell on the server, in the app directory
 kubo update                the newest kubo on this computer
 kubo completion zsh|bash   completion for your shell
@@ -273,6 +274,12 @@ The server side is the next step: KUBO keeping each client's last check-in and a
 Before that, kubo shows what access it gives and asks. Every grant leaves a receipt on the server. An agent gets the preview and waits for a yes, and one yes gives one link (see *For agents*).
 
 `kubo support <school> done` removes the account again. When something the account did still points to it (a backup it ran, for example), it is kept but closed: archived, with no roles and a password nobody knows, and no link signs it in any more.
+
+## The Wi-Fi at a school
+
+`kubo wifi <school>` shows the name and password of the Wi-Fi that the school's server makes. It reads them from the server's own hostapd settings, so there is no second copy to keep up to date, and it changes nothing. A server that is offline cannot answer.
+
+It shows a password, so it is for a person at a terminal: with `--json` it refuses. Where a separate router makes the Wi-Fi, it says so.
 
 ## For agents
 
