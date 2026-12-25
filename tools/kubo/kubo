@@ -53,6 +53,7 @@
 #   kubo confirm <school> <key>       it is settled
 #   kubo support <school>      a sign-in link for KUBO Support, 15 minutes, with the school's web address
 #   kubo support <school> done remove the KUBO Support account again
+#   kubo may [<school> [look|small|all]]   what kubo on this computer may do to a school; it starts at look
 #   kubo ssh <school>          a shell on the server
 #   kubo update                the newest kubo on this computer; a school's server is kubo deploy
 #   kubo completion zsh|bash   completion for your shell: eval "$(kubo completion zsh)" in ~/.zshrc
@@ -68,6 +69,7 @@
 # A big change (deploy, setup, structure, rollover, import) asks a person for the
 # school's name instead of y, and says so when the school is saving marks or a
 # register right now. All but setup, which starts from nothing, back up first.
+# On a new computer kubo may only look: kubo may <school> small or all is for a person.
 # More: docs/working-safely.md in the KUBO repo.
 # --approval <ref> keeps the approval (e.g. a Bextrust ask) on the server's receipt.
 #
@@ -203,6 +205,7 @@ ask_yes() {
 # typed without reading after the tenth time, and it fits every school. The
 # commands that change the school's data also make a backup before they apply.
 BIG=""
+ALL=""   # as BIG for what this computer may do, asked with y
 ask_name() {
     local answer
     printf '\n%s\nThis is a big change. Type %s to go ahead, or press enter to stop: ' "$1" "$SCHOOL"
@@ -238,8 +241,69 @@ in_use() {
 $note"
 }
 
+# What this computer may do to a school: look (from the start), small or all.
+# Kept on this computer, one line per school, and it prevents mistakes only:
+# whoever may reach the server decides that there, not here.
+KUBO_MAY="$HOME/.config/kubo/may"
+may_level() {
+    local level=""
+    [ ! -f "$KUBO_MAY" ] || level="$(awk -v s="$1" '$1 == s { l = $2 } END { print l }' "$KUBO_MAY")"
+    case "$level" in small|all) echo "$level" ;; *) echo look ;; esac
+}
+may_do() {   # may_do small|all: true when this computer may
+    case "$(may_level "$SCHOOL"):$1" in all:*|small:small) return 0 ;; esac
+    return 1
+}
+need_may() {
+    local now
+    may_do "$1" && return 0
+    now="$(may_level "$SCHOOL")"
+    cleanup
+    if [ "$now" = look ]; then now="may only look at $SCHOOL"; else now="may make small changes on $SCHOOL, and this is more than that"; fi
+    fail 1 "on this computer kubo $now. Nothing was changed." "ask who looks after the servers. If it is yours to do: kubo may $SCHOOL $1"
+}
+
+cmd_may() {
+    local level="${2:-}" now rank tmp what
+    if [ -z "${1:-}" ]; then
+        need_schools
+        if [ -n "$JSON" ]; then
+            printf '{"may":['
+            schools | while read -r now rank; do
+                printf '%s{"school":%s,"may":"%s"}' "${what:-}" "$(jstr "$now")" "$(may_level "$now")"; what=,
+            done
+            printf ']}\n'
+        else
+            schools | while read -r now rank; do printf '%-20s %s\n' "$now" "$(may_level "$now")"; done
+            say ""; say "look: change nothing.  small: settings, pupils, teachers.  all: also deploy, a new year, a shell."
+        fi
+        return 0
+    fi
+    lookup "$1"
+    now="$(may_level "$SCHOOL")"
+    case "$level" in
+        "") if [ -n "$JSON" ]; then printf '{"school":%s,"may":"%s"}\n' "$(jstr "$SCHOOL")" "$now"; else say "$SCHOOL: $now"; fi; return 0 ;;
+        look) what="only look at $SCHOOL" ;;
+        small) what="make small changes on $SCHOOL" ;;
+        all) what="change everything on $SCHOOL" ;;
+        *) fail 2 "usage: kubo may <school> look, small or all" ;;
+    esac
+    [ "$now" != "$level" ] || { say "$SCHOOL: already $level."; return 0; }
+    # Less is always fine. More is for a person: never --yes, never an agent.
+    if [ "$level" != look ] && [ "$now" != all ]; then
+        [ -z "$JSON$YES$APPLY" ] && [ -t 0 ] || fail 4 "a person at a terminal decides what this computer may do. Nothing was changed." "kubo may $SCHOOL $level"
+        if [ "$level" = all ]; then BIG=1; fi
+        ask "Let kubo on this computer $what?"
+    fi
+    mkdir -p "$(dirname "$KUBO_MAY")" && tmp="$(mktemp "$KUBO_MAY.XXXXXX")" || die "cannot write $KUBO_MAY."
+    { [ ! -f "$KUBO_MAY" ] || awk -v s="$SCHOOL" '$1 != s' "$KUBO_MAY"; printf '%s %s\n' "$SCHOOL" "$level"; } >"$tmp" \
+        && mv "$tmp" "$KUBO_MAY" || die "cannot write $KUBO_MAY."
+    say "kubo on this computer may now $what."
+}
+
 # After a preview with digest $1; $2 is the question for a person.
 go_ahead() {
+    [ -n "${DEMO:-}" ] || need_may "$([ -n "$BIG$ALL" ] && echo all || echo small)"
     in_use
     if [ -n "$APPLY" ]; then
         [ "$APPLY" = "$1" ] && return 0
@@ -256,6 +320,7 @@ go_ahead() {
 # terminal ($1 the question; without one, a person who typed it has said it).
 needs_yes() {
     [ -z "$APPLY" ] || fail 2 "$COMMAND has no digest yet; a person who has read the preview says --yes." "$CMDLINE --yes"
+    need_may "$([ -n "$BIG$ALL" ] && echo all || echo small)"
     in_use
     [ -z "$YES" ] || return 0
     if [ -z "$JSON" ] && [ -t 0 ]; then
@@ -842,6 +907,7 @@ school_file() {
         || { cleanup; fail 1 "role permissions change only with an approval. Nothing was changed." "kubo --approval <ref> roles $SCHOOL $file"; }
 
     case "$name" in structure|rollover) BIG=1; question="Back up, then: $question" ;; esac
+    [ "$name" != roles ] || ALL=1
     go_ahead "$digest" "$question"
     DIGEST="$digest"
     [ -z "$BIG" ] || backup
@@ -1034,7 +1100,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.28.0"
+KUBO_VERSION="0.29.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1456,7 +1522,7 @@ run() {
         printf '\033[?25l'
         return 0
     fi
-    if [ "$act" = cmd_ssh ]; then
+    if [ "$act" = cmd_ssh ] && ( SCHOOL="$school"; may_do all ); then
         # what came before goes into the terminal first, so its history keeps the order
         printf '\033[?1049l\033[?25h'; SCREEN=0
         flush; printf '%s\n' "$title"
@@ -1921,6 +1987,7 @@ cmd_open() {
     local key="${2:-}" note="${3:-}" out
     lookup "$1"
     [ -n "$key" ] && [ -n "$note" ] || fail 2 "usage: kubo open <school> <key> \"what is not known yet\""
+    need_may small
     head_ "Write down on $SCHOOL  ($TARGET)"
     reach
     has_readiness || fail 1 "this server's KUBO has no kubo:readiness yet. Deploy first." "kubo deploy $SCHOOL"
@@ -1933,6 +2000,7 @@ cmd_confirm() {
     local key="${2:-}" out
     lookup "$1"
     [ -n "$key" ] || fail 2 "usage: kubo confirm <school> <key>" "kubo readiness $SCHOOL"
+    need_may small
     head_ "Confirm on $SCHOOL  ($TARGET)"
     reach
     has_readiness || fail 1 "this server's KUBO has no kubo:readiness yet. Deploy first." "kubo deploy $SCHOOL"
@@ -2000,6 +2068,7 @@ cmd_support_done() {
 cmd_ssh() {
     [ -z "$JSON" ] || fail 2 "kubo ssh is a shell for a person at a terminal."
     lookup "$1"
+    need_may all
     reach
     exec ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && exec bash -l"
 }
@@ -2918,6 +2987,7 @@ confirm|<school> <key>|true|no|a gap written down is settled
 support|<school>|true|digest|a KUBO Support account and a sign-in link, 15 minutes; one yes gives one link
 support done|<school>|true|no|remove the KUBO Support account
 wifi|<school>|false|person|the name and password of the Wi-Fi the school server makes, read from the server; shows a password, so never with --json
+may|[<school> [look or small or all]]|true|person|what kubo on this computer may do to a school: look (from the start), small changes, or all; more only by a person at a terminal, less always
 ssh|<school>|false|person|a shell on the server
 update||true|no|the newest version of kubo itself, on this computer only; never overwrites a change of your own
 completion|<zsh or bash>|false|person|completion for a shell: commands, schools and what comes after them
@@ -3034,6 +3104,7 @@ completion_words() {
         3:reports:*) echo all ;;
         3:pupil:*) printf '%s\n' move left back ;;
         2:support::) echo done ;;
+        2:may::) printf '%s\n' look small all ;;
         2:clients::|3:client:*) echo do ;;
         3:clients:do:|4:client:*:do) printf '%s\n' "${CLIENT_ACTS[@]}" ;;
     esac
@@ -3115,6 +3186,7 @@ case "${1:-}" in
     confirm) cmd_confirm "${2:-}" "${3:-}" ;;
     support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
     wifi)   [ -z "${3:-}" ] || usage 2; cmd_wifi "${2:-}" ;;
+    may)    [ -z "${4:-}" ] || usage 2; cmd_may "${2:-}" "${3:-}" ;;
     ssh)    cmd_ssh "${2:-}" ;;
     list)   cmd_list ;;
     ping)   [ -z "${2:-}" ] || usage 2; cmd_ping ;;
