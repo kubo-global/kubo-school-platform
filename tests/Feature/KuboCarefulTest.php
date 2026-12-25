@@ -19,6 +19,8 @@ class KuboCarefulTest extends TestCase
     {
         $this->home = sys_get_temp_dir().'/kubo-careful-'.bin2hex(random_bytes(6));
         mkdir($this->home.'/bin', 0700, true);
+        mkdir($this->home.'/.config/kubo', 0700, true);
+        file_put_contents($this->home.'/.config/kubo/may', "one all\n");
         file_put_contents($this->home.'/schools', "one kubo@one.example /srv/kubo\n");
         file_put_contents($this->home.'/file.json', '{}');
         file_put_contents($this->home.'/list.csv', "Sam,Example\n");
@@ -151,6 +153,59 @@ class KuboCarefulTest extends TestCase
         foreach (array_keys(self::big()) as $big) {
             $this->assertMatchesRegularExpression('/^\| \*\*A (big change|new school)\*\*.*`'.strtok($big, ' ,').'`/m', $page);
         }
+    }
+
+    #[Test]
+    #[DataProvider('big')]
+    public function a_new_computer_may_look_at_a_big_change_and_not_make_it(array $command, array $asked): void
+    {
+        foreach (['', "one small\n"] as $may) {
+            file_put_contents($this->home.'/.config/kubo/may', $may);
+            foreach ([[], ['--yes'], ['--apply', 'd1']] as $flags) {
+                [$code, $out] = $this->kubo($flags ? null : '', ...$command, ...$flags);
+                $this->assertSame(1, $code, $out);
+                $this->assertStringContainsString($command[0] === 'deploy' ? 'now: a' : 'A preview', $out);
+                $this->assertStringContainsString('Nothing was changed.', $out);
+                $this->assertStringContainsString('kubo may one all', $out);
+                $this->assertSame([], array_intersect(array_diff($asked, ['cleanup']), $this->ran()));
+            }
+        }
+    }
+
+    #[Test]
+    public function small_changes_need_small_and_a_shell_needs_all(): void
+    {
+        unlink($this->home.'/.config/kubo/may');
+        foreach ([['set', 'one', 'term_mark', 'exam'], ['open', 'one', 'year.dates', 'not known'], ['confirm', 'one', 'year.dates'], ['ssh', 'one']] as $command) {
+            [$code, $out] = $this->kubo('', ...$command);
+            $this->assertSame(1, $code, $out);
+            $this->assertStringContainsString('may only look at one', $out);
+        }
+        $this->assertSame([], $this->ran());
+
+        $this->assertSame(0, $this->kubo("y\n", 'may', 'one', 'small')[0]);
+        $this->assertSame(0, $this->kubo("y\n", 'set', 'one', 'term_mark', 'exam')[0]);
+        $this->assertSame(['apply'], $this->ran());
+        $this->assertStringContainsString('more than that', $this->kubo('', 'ssh', 'one')[1]);
+    }
+
+    #[Test]
+    public function only_a_person_allows_more_and_less_is_always_fine(): void
+    {
+        $file = $this->home.'/.config/kubo/may';
+        file_put_contents($file, "two small\n");
+        foreach ([['--yes'], ['--json'], []] as $flags) {
+            $this->assertSame(4, $this->kubo(null, 'may', 'one', 'all', ...$flags)[0]);
+        }
+        $this->assertSame(1, $this->kubo("y\n", 'may', 'one', 'all')[0], 'all wants the name');
+        $this->assertSame("two small\n", file_get_contents($file));
+
+        $this->assertSame(0, $this->kubo("one\n", 'may', 'one', 'all')[0]);
+        $this->assertSame("two small\none all\n", file_get_contents($file));
+        $this->assertSame(['may' => [['school' => 'one', 'may' => 'all']]], json_decode($this->kubo(null, 'may', '--json')[1], true));
+        $this->assertSame(0, $this->kubo(null, 'may', 'one', 'look')[0]);
+        $this->assertSame("two small\none look\n", file_get_contents($file));
+        $this->assertSame(2, $this->kubo(null, 'may', 'one', 'everything')[0]);
     }
 
     /** What the server was asked since the last time. */
