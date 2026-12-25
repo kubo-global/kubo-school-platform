@@ -242,7 +242,8 @@ php-fpm and nginx.
 
 ### Looking after the school servers from your own computer
 
-[`tools/kubo`](tools/kubo/README.md) is a command for the people who look after the servers.
+[`tools/kubo`](tools/kubo/README.md) is a command for the people who look after the servers;
+[working safely](docs/working-safely.md) says how it prevents mistakes, and the way back.
 Over Ziti, with your own ssh key, it shows a school's status, makes backups, deploys with a
 preview, sets up a fresh install, imports class lists and class teachers, changes the
 school's structure and its staff accounts from a file, moves a school on to the next school year
