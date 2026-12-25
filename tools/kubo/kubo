@@ -7,6 +7,7 @@
 #   kubo status <school>       reachable? version against main, settings, counts
 #   kubo backup <school>       database dump, copied to ~/kubo-backups/<school>/
 #   kubo backups <school>      list the dumps on the server (the network's and kubo's); reads only
+#   kubo wifi <school>         the name and password of the Wi-Fi the server makes; for a person only
 #   kubo deploy <school>       preview what changes, ask, back up, deploy, check
 #   kubo settings <school>     the school's settings, their values and what is allowed
 #   kubo set <school> <key> <value>   preview a setting, ask, apply it with a receipt
@@ -493,6 +494,41 @@ cmd_backups() {
     result "$out"
 }
 
+# --- wifi ----------------------------------------------------------------------
+# The name and password of the Wi-Fi the school's server makes, read from hostapd's
+# own file: kept nowhere else, so it cannot go out of date. That file is root's, so
+# this uses sudo -n. It only reads: a new password would drop everyone at the school
+# off the Wi-Fi. Shown to a person at a terminal, never with --json.
+WIFI_SCRIPT='
+systemctl is-active --quiet hostapd || { echo "this server does not make a Wi-Fi itself (hostapd is not running). Look on the router at the school."; exit 3; }
+out=$(sudo -n sh -c "cat /etc/hostapd/*.conf" 2>/dev/null) || { echo "cannot read it without a sudo password."; exit 4; }
+printf "%s\n" "$out" | awk "
+    /^ssid=/ { sub(/^ssid=/, \"\"); print \"network:   \" \$0; seen = 1 }
+    /^wpa_passphrase=/ { sub(/^wpa_passphrase=/, \"\"); print \"password:  \" \$0; key = 1 }
+    /^(wpa_psk|wpa_psk_file|sae_password)=/ { other = 1 }
+    END {
+        if (!seen) { print \"no network name in /etc/hostapd.\"; exit 5 }
+        if (!key) print (other ? \"password:  kept in another form, not readable here\" : \"password:  none, the network is open\")
+    }"
+'
+
+cmd_wifi() {
+    local out rc=0
+    [ -z "$JSON" ] || fail 2 "kubo wifi shows a password, so it is for a person at a terminal."
+    lookup "$1"
+    reach
+    out="$(remote "$WIFI_SCRIPT")" || rc=$?
+    case "$rc" in
+        0) ;;
+        4) fail 4 "$out" "kubo ssh $SCHOOL, then: sudo grep -E '^(ssid|wpa_passphrase)=' /etc/hostapd/*.conf" ;;
+        *) fail 1 "$out" ;;
+    esac
+    head_ "Wi-Fi at $SCHOOL"
+    say "$out"
+    say ""
+    say "Give it only to someone you know, in a private message."
+}
+
 # --- deploy --------------------------------------------------------------------
 
 PREVIEW_SCRIPT='
@@ -948,7 +984,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.26.0"
+KUBO_VERSION="0.27.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1314,6 +1350,7 @@ MENU=(
     "backup|backup: a dump, copied here"
     "deploy|deploy: preview, ask, back up, deploy"
     "support+|support: a sign-in link, or remove the support account"
+    "wifi|wifi: the name and password of the Wi-Fi the server makes"
     "ssh|ssh: a shell on the server"
 )
 
@@ -2828,6 +2865,7 @@ open|<school> <key> <note>|true|no|write down something not known yet
 confirm|<school> <key>|true|no|a gap written down is settled
 support|<school>|true|digest|a KUBO Support account and a sign-in link, 15 minutes; one yes gives one link
 support done|<school>|true|no|remove the KUBO Support account
+wifi|<school>|false|person|the name and password of the Wi-Fi the school server makes, read from the server; shows a password, so never with --json
 ssh|<school>|false|person|a shell on the server
 update||true|no|the newest version of kubo itself, on this computer only; never overwrites a change of your own
 completion|<zsh or bash>|false|person|completion for a shell: commands, schools and what comes after them
@@ -3024,6 +3062,7 @@ case "${1:-}" in
     open)   cmd_open "${2:-}" "${3:-}" "${4:-}" ;;
     confirm) cmd_confirm "${2:-}" "${3:-}" ;;
     support) if [ "${3:-}" = done ]; then cmd_support_done "${2:-}"; else [ -z "${3:-}" ] || usage 2; cmd_support "${2:-}"; fi ;;
+    wifi)   [ -z "${3:-}" ] || usage 2; cmd_wifi "${2:-}" ;;
     ssh)    cmd_ssh "${2:-}" ;;
     list)   cmd_list ;;
     ping)   [ -z "${2:-}" ] || usage 2; cmd_ping ;;
