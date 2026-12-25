@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * A big change wants the school's name, makes a backup first, and says when the
+ * school is at work. A stand-in for ssh writes down what each step asks of the
+ * server, in order; `script` from util-linux makes the terminal.
+ */
+class KuboCarefulTest extends TestCase
+{
+    private string $home;
+
+    protected function setUp(): void
+    {
+        $this->home = sys_get_temp_dir().'/kubo-careful-'.bin2hex(random_bytes(6));
+        mkdir($this->home.'/bin', 0700, true);
+        file_put_contents($this->home.'/schools', "one kubo@one.example /srv/kubo\n");
+        file_put_contents($this->home.'/file.json', '{}');
+        file_put_contents($this->home.'/list.csv', "Sam,Example\n");
+        file_put_contents($this->home.'/bin/ssh', <<<'SH'
+            #!/bin/bash
+            case "$*" in *" true") exit 0 ;; *"./deploy.sh"*) echo deploy >>"$HOME/ran"; exit 0 ;; esac
+            script="$(cat)"
+            did() { echo "$1" >>"$HOME/ran"; }
+            case "$script" in
+                *IN-USE*) did in-use; cat "$HOME/in-use" 2>/dev/null ;;
+                *mysqldump*) did backup; [ ! -f "$HOME/no-backup" ] || exit 1; echo /home/kubo/kubo-backups/kubo-1.sql.gz ;;
+                *KUBO_STATUS*) ;;
+                *'grep -q "^kubo:'*) ;;
+                *TARGET*|*UP-TO-DATE*) printf 'now: a\nTARGET abc1234 abc1234full\ndigest: d1\n' ;;
+                *'[ "$now" = "$1" ]'*) echo "OK: on abc1234" ;;
+                *--apply*) did apply; echo "Applied." ;;
+                *'rm -rf "$HOME/$1" && mkdir'*) ;;
+                *'php artisan "kubo:$1"'*|*'kubo:import'*|*'kubo:install'*|*'kubo:setting "$1" "$2"'*) printf 'A preview\ndigest: d1\n' ;;
+                *'rm -'*) did cleanup ;;
+            esac
+            SH);
+        file_put_contents($this->home.'/bin/scp', "#!/bin/bash\nfor to in \"\$@\"; do :; done\ncase \"\$to\" in */) echo dump >\"\${to}kubo-1.sql.gz\" ;; esac\n");
+        chmod($this->home.'/bin/ssh', 0700);
+        chmod($this->home.'/bin/scp', 0700);
+        exec('script --version 2>/dev/null', $out);
+        if (! str_contains(implode('', $out), 'util-linux')) {
+            $this->markTestSkipped('needs script from util-linux to make a terminal');
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        exec('rm -rf '.escapeshellarg($this->home));
+    }
+
+    /** @return array<string, array{list<string>, list<string>}> the command, and what the server is asked after the name is typed */
+    public static function big(): array
+    {
+        return [
+            'deploy' => [['deploy', 'one'], ['in-use', 'backup', 'deploy']],
+            'structure' => [['structure', 'one', 'file.json'], ['in-use', 'backup', 'apply']],
+            'rollover' => [['rollover', 'one', 'file.json'], ['in-use', 'backup', 'apply']],
+            'import' => [['import', 'one', 'list.csv', 'Grade 1', 'A'], ['in-use', 'backup', 'apply', 'cleanup']],
+            'setup, which has no data yet' => [['setup', 'one', 'file.json'], ['in-use', 'apply']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('big')]
+    public function a_big_change_wants_the_name_of_the_school_and_backs_up_first(array $command, array $asked): void
+    {
+        foreach (["y\n", "\n", "two\n"] as $typed) {
+            [$code, $out] = $this->kubo($typed, ...$command);
+            $this->assertSame(1, $code, $out);
+            $this->assertStringContainsString('Type one to go ahead', $out);
+            $this->assertStringContainsString('Stopped. Nothing was changed.', $out);
+            $this->assertSame([], array_intersect(['backup', 'apply', 'deploy'], $this->ran()), "typed {$typed}");
+        }
+
+        [$code, $out] = $this->kubo(" One\n", ...$command);
+        $this->assertSame(0, $code, $out);
+        $this->assertSame($asked, $this->ran());
+    }
+
+    #[Test]
+    #[DataProvider('big')]
+    public function an_agent_with_the_digest_is_backed_up_too(array $command, array $asked): void
+    {
+        [$code, $out] = $this->kubo(null, ...$command);
+        $this->assertSame(3, $code, $out);
+        $this->assertSame(1, preg_match('/--apply (\S+)/', $out, $next), $out);
+
+        $this->ran();
+        [$code, $out] = $this->kubo(null, ...$command, ...['--apply', $next[1]]);
+        $this->assertSame(0, $code, $out);
+        $this->assertSame($asked, $this->ran());
+    }
+
+    #[Test]
+    public function a_failed_backup_changes_nothing_and_takes_the_lists_off_the_server(): void
+    {
+        touch($this->home.'/no-backup');
+        [$code, $out] = $this->kubo("one\n", 'import', 'one', 'list.csv', 'Grade 1', 'A');
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('nothing was changed', $out);
+        $this->assertSame(['in-use', 'backup', 'cleanup'], $this->ran());
+    }
+
+    #[Test]
+    public function it_says_when_the_school_is_at_work(): void
+    {
+        file_put_contents($this->home.'/in-use', "IN-USE 4 marks\n");
+        $line = 'The school is working in KUBO: someone saved marks in the last half hour (4 min ago).';
+        $this->assertStringContainsString($line, $this->kubo("\n", 'deploy', 'one')[1]);
+
+        $waits = json_decode($this->kubo(null, 'deploy', 'one', '--json')[1], true);
+        $this->assertStringContainsString($line, implode("\n", (array) $waits['preview']), 'an agent passes it on');
+        $this->ran();
+        $this->assertSame(0, $this->kubo("one\n", 'deploy', 'one')[0], 'it warns and does not block');
+    }
+
+    #[Test]
+    public function a_small_change_still_asks_for_a_y(): void
+    {
+        [$code, $out] = $this->kubo("y\n", 'set', 'one', 'term_mark', 'exam');
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('[y/N]', $out);
+        $this->assertSame(['apply'], $this->ran());
+    }
+
+    #[Test]
+    public function the_help_and_the_readme_name_every_command_and_the_page_every_change(): void
+    {
+        [, $help] = $this->kubo(null, 'help');
+        $this->assertStringContainsString("asks a person for the\nschool's name", $help);
+        $readme = file_get_contents(__DIR__.'/../../tools/kubo/README.md');
+        $page = file_get_contents(__DIR__.'/../../docs/working-safely.md');
+        $commands = json_decode($this->kubo(null, 'commands', '--json')[1], true)['commands'];
+        $this->assertGreaterThan(30, count($commands));
+
+        foreach (array_column($commands, 'name') as $name) {
+            if ($name === 'version') {
+                continue;
+            }
+            $name = str_replace(' ', ' (?:<school> )?', $name);   // support <school> done
+            $this->assertMatchesRegularExpression('/^\s*kubo '.$name.'\b/m', $help, "{$name} is not in kubo help");
+            $this->assertMatchesRegularExpression('/kubo '.$name.'\b/', $readme, "{$name} is not in the README");
+        }
+        foreach (array_keys(self::big()) as $big) {
+            $this->assertMatchesRegularExpression('/^\| \*\*A (big change|new school)\*\*.*`'.strtok($big, ' ,').'`/m', $page);
+        }
+    }
+
+    /** What the server was asked since the last time. */
+    private function ran(): array
+    {
+        $file = $this->home.'/ran';
+        $ran = is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : [];
+        @unlink($file);
+
+        return $ran;
+    }
+
+    /** With something typed, in a terminal; with null, without one. @return array{int, string} */
+    private function kubo(?string $typed, string ...$args): array
+    {
+        $line = implode(' ', array_map('escapeshellarg', [getenv('KUBO_TEST_BASH') ?: 'bash', realpath(__DIR__.'/../../tools/kubo/kubo'), ...$args]));
+        $process = proc_open(
+            $typed === null ? ['bash', '-c', $line.' </dev/null'.(in_array('--json', $args) ? '' : ' 2>&1')] : ['script', '-qec', $line, '/dev/null'],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, $this->home,
+            ['HOME' => $this->home, 'PATH' => $this->home.'/bin:'.(getenv('PATH') ?: '/usr/bin:/bin'), 'SHELL' => '/bin/sh',
+                'KUBO_SCHOOLS' => $this->home.'/schools', 'KUBO_TRIES' => '1', 'TERM' => 'xterm', 'LANG' => 'C.UTF-8'],
+        );
+        stream_set_blocking($pipes[1], false);
+        $out = '';
+        $until = microtime(true) + 10;
+        while (($status = proc_get_status($process))['running'] && microtime(true) < $until) {
+            $out .= stream_get_contents($pipes[1]);
+            if ($typed !== null && preg_match('/(to stop: |\[y\/N\] )$/', $out)) {
+                fwrite($pipes[0], $typed);
+                $typed = null;
+            }
+            usleep(5000);
+        }
+        $out .= stream_get_contents($pipes[1]);
+        $this->assertFalse($status['running'], "kubo is still waiting:\n".$out);
+        proc_close($process);
+
+        return [$status['exitcode'], $out];
+    }
+}
