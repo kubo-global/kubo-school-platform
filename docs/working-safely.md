@@ -16,7 +16,24 @@ With `kubo` you can change a whole school in one command. This page is for every
 - If the backup fails, nothing is changed.
 - If someone saved marks or a register in the last 30 minutes, `kubo` says so before a big change. It does not stop you.
 
+`backup` and `support` work differently: a backup only adds a copy, and `support` asks for `y` and gives a sign-in link.
+
 `roles` asks for `y` and also needs `--approval`. `kubo ssh` gives you a shell on the server: there, nothing on this page protects you.
+
+## What your computer may do
+
+On a new computer, `kubo` only looks. You allow more per school:
+
+```
+kubo may                     what it may do now, for each school
+kubo may <school> small      small changes, open and confirm
+kubo may <school> all        also big changes, roles and kubo ssh
+kubo may <school> look       back to looking only
+```
+
+You can always see the preview of a change, also when you may only look. So you can prepare it and let someone else carry it out.
+
+This prevents mistakes. It is not a lock: someone who can reach the server can still get around it.
 
 ## What you do
 
