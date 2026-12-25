@@ -228,9 +228,13 @@ class LearnExerciseTest extends TestCase
             ->assertSee('You could not be signed in to the exercise server')
             ->assertSee('var ssoReady = false;', false);
 
-        // No Kolibri session cookie: the frame would open anonymous and stay blank.
+        // No Kolibri session: the frame would open anonymous and stay blank. The
+        // cookies are cleared, since they can still be the previous pupil's.
         foreach ($response->headers->getCookies() as $cookie) {
-            $this->assertStringStartsNotWith('kolibri', $cookie->getName());
+            if (str_starts_with($cookie->getName(), 'kolibri')) {
+                $this->assertSame('', (string) $cookie->getValue());
+                $this->assertSame(0, $cookie->getMaxAge());
+            }
         }
     }
 
