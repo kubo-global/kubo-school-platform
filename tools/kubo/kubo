@@ -22,9 +22,10 @@
 #                              preview, then apply only with --approval; someone at school keeps the key
 #   kubo rollover <school> [<file>]   the end of the school year as one file: the new year, its classes,
 #                              where each class's pupils go; with a file: preview (counts, never names), ask, apply
-#   kubo reports <school> [cards|sheets|books|blank-books <class>|all [<term>]]
+#   kubo reports <school> [overview|cards|sheets|books|blank-books <class>|all [<term>]]
 #                              how ready each class is for its term cards; with a class (or all), its term cards,
 #                              term sheets (the term marks of a class on one page, to copy into pre-printed books)
+#                              the marks overview (tests, exams and empty marks in counts, for the school to check first)
 #                              or report books as PDF files, copied to ~/kubo-reports and removed from the server
 #   kubo curriculum <school> [<name>] the bundled curricula; with a name: preview the install in counts, ask, install
 #   kubo mapping <school> [<file> | <subject> [<grade>] | search <words>]
@@ -843,6 +844,8 @@ reports_next() {
     [ -z "$YEAR" ] || cmd="kubo --year $(shq "$YEAR") reports $SCHOOL"
     say ""
     say "To make them as PDF files on this computer:"
+    say "  $cmd overview all"
+    say "      first: how many tests, exams and empty marks per subject, for the school to check (no names)"
     say "  $cmd cards all"
     say "      term cards, one per pupil, for every class"
     say "  $cmd cards $(shq "$class")"
@@ -854,7 +857,7 @@ reports_next() {
 }
 
 cmd_reports() {
-    local what="${2:-}" class="${3:-}" term="${4:-}" all="" book="" blank="" sheet="" stamp folder local_dir out
+    local what="${2:-}" class="${3:-}" term="${4:-}" all="" book="" blank="" sheet="" overview="" stamp folder local_dir out
     lookup "$1"
     reach
     remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:reports "' \
@@ -867,19 +870,22 @@ cmd_reports() {
     fi
     case "$what" in
         cards) ;;
+        overview) overview=1 ;;
         sheets) sheet=1 ;;
         books) book=1 ;;
         blank-books) book=1; blank=1 ;;
-        *) fail 2 "usage: kubo reports <school> [cards|sheets|books|blank-books <class>|all [<term>]]" "kubo reports $SCHOOL" ;;
+        *) fail 2 "usage: kubo reports <school> [overview|cards|sheets|books|blank-books <class>|all [<term>]]" "kubo reports $SCHOOL" ;;
     esac
     [ -n "$class" ] || fail 2 "usage: kubo reports <school> $what <class>|all" "kubo reports $SCHOOL"
     [ "$class" != all ] || { all=1; class=""; }
     [ -z "$book" ] || [ -z "$term" ] || fail 2 "report books hold the whole year; leave out the term."
+    [ -z "$overview" ] || remote 'php artisan kubo:reports --help 2>/dev/null | grep -q -- --overview' \
+        || fail 1 "this server's KUBO has no marks overview yet. Deploy first." "kubo deploy $SCHOOL"
 
     head_ "Reports on $SCHOOL  ($TARGET)"
     stamp="$(date +%Y-%m-%d-%H%M%S)"
-    out="$(remote 'php artisan kubo:reports ${2:+"$2"} ${3:+--all} ${4:+--term="$4"} ${5:+--book} ${6:+--blank} ${7:+--year="$7"} ${8:+--json} ${9:+--sheet} --out="$HOME/kubo-reports/$1"; rc=$?; [ $rc = 0 ] || rm -rf "$HOME/kubo-reports/$1"; exit $rc' \
-        "$stamp" "$class" "$all" "$term" "$book" "$blank" "$YEAR" "$JSON" "$sheet")" || fail 1 "$out"
+    out="$(remote 'php artisan kubo:reports ${2:+"$2"} ${3:+--all} ${4:+--term="$4"} ${5:+--book} ${6:+--blank} ${7:+--year="$7"} ${8:+--json} ${9:+--sheet} ${10:+--overview} --out="$HOME/kubo-reports/$1"; rc=$?; [ $rc = 0 ] || rm -rf "$HOME/kubo-reports/$1"; exit $rc' \
+        "$stamp" "$class" "$all" "$term" "$book" "$blank" "$YEAR" "$JSON" "$sheet" "$overview")" || fail 1 "$out"
     if [ -n "$JSON" ]; then
         folder="$(printf '%s' "$out" | sed -n 's/.*"folder":"\([^"]*\)".*/\1/p')"
     else
@@ -942,7 +948,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.25.0"
+KUBO_VERSION="0.26.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1462,7 +1468,7 @@ menu_reports() {
     [ "$RC" -eq 0 ] || return 0
     while IFS= read -r c; do classes+=("$c"); done < <(tr -d '\r' <"$ANSWER" | report_classes)
     [ "${#classes[@]}" -gt 0 ] || return 0
-    sub "Which PDF files for $1?" "cards|term cards: one per pupil" \
+    sub "Which PDF files for $1?" "overview|marks overview: what is in KUBO, for the school to check first" "cards|term cards: one per pupil" \
         "sheets|term sheets: one page per class, to copy into report books" \
         "books|report books: the whole year per pupil" "blank-books|blank report books: to fill in by hand" || return 1
     kind="$ACT"
@@ -1475,7 +1481,7 @@ menu_reports() {
         ask_line "For which class, or all (enter to go back):" || return 1
         class="$LINE"
     fi
-    case "$kind" in cards|sheets) ask_line "Which term (enter for the current one):" && term="$LINE" ;; esac
+    case "$kind" in overview|cards|sheets) ask_line "Which term (enter for the current one):" && term="$LINE" ;; esac
     run "$1" "reports $kind $class${term:+ $term}" cmd_reports "$1" "$kind" "$class" "$term"
 }
 
@@ -2803,7 +2809,7 @@ settings|<school>|false|no|the settings, their values and what is allowed
 set|<school> <key> <value>|true|digest|a setting, with a receipt
 setup|<school> <file>|true|digest|a fresh install from a school file (and the photo and crest it names), with a receipt
 structure|<school> [<file>]|true|digest|the shape of the running school as one file (grades, subjects, classes and their teachers, terms, periods, modules, grade bands, assessment weights, staff statuses, the timetable of every class, expected teaching hours); with a file, the changes, with a receipt
-reports|<school> [cards or sheets or books or blank-books, then a class or all, then a term]|false|no|how ready each class is for its term cards; with a class or all, the term cards, term sheets (to copy into pre-printed books) or report books as PDF files, copied to this machine and removed from the server (they hold pupil data)
+reports|<school> [overview or cards or sheets or books or blank-books, then a class or all, then a term]|false|no|how ready each class is for its term cards; with a class or all, the marks overview (counts only, for the school to check first), the term cards, term sheets (to copy into pre-printed books) or report books as PDF files, copied to this machine and removed from the server (they hold pupil data)
 curriculum|<school> [<name>]|true|digest|the bundled curricula and how far each is installed; with a name, the install as a dry run in counts, then the install, with a receipt
 mapping|<school> [<file> or <subject> [<grade>] or search <words>]|true|digest|which Kolibri exercises and videos teach which skill, per subject as a file; with a file, the changes, with a receipt; search finds Kolibri ids and reads only
 rollover|<school> [<file>]|true|digest|the end of the school year as one file: the new year and its terms, its classes copied with their subjects and teachers, and where the pupils of each class go (exceptions by pupil id); with a file, the changes in counts, never names, with a receipt
@@ -2934,7 +2940,7 @@ completion_words() {
         2:setup::|2:structure::|2:rollover::|2:roles::|2:staff::|2:teachers::|2:import::) echo @files ;;
         2:photo::|2:logo::) printf '%s\n' remove @files ;;
         2:mapping::) printf '%s\n' search @files ;;
-        2:reports::) printf '%s\n' cards sheets books blank-books ;;
+        2:reports::) printf '%s\n' overview cards sheets books blank-books ;;
         3:reports:*) echo all ;;
         3:pupil:*) printf '%s\n' move left back ;;
         2:support::) echo done ;;
