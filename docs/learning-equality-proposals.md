@@ -31,7 +31,7 @@ Students complete exercises in an embedded Kolibri iframe. Scores are fetched fr
 
 ### The problem
 
-Embedding Kolibri exercises in a third-party UI currently requires a full reverse proxy (~460 lines) that:
+Embedding Kolibri exercises in a third-party UI currently requires a full reverse proxy (almost 500 lines) that:
 
 - Rewrites all URLs in both directions (patches `fetch()`, `XMLHttpRequest.open()`, DOM property setters)
 - Strips Content-Security-Policy headers
@@ -99,39 +99,23 @@ Enables offline content creation workflows without Kolibri Studio. Useful for an
 
 ---
 
-## Proposal 3: Token-based integration authentication
+## Proposal 3: Open a learner session without a password
 
 ### The problem
 
-No mechanism exists for a trusted partner application to authenticate users into Kolibri without knowing their password. Our workaround:
+A trusted application next to Kolibri cannot open a session for a learner without knowing the learner's password. KUBO therefore gives each learner a password derived from one shared secret, and signs in on the server. The password never reaches the browser, but the secret has to stay the same forever and protects every account at once.
 
-- Generate deterministic passwords: `substr(sha256(secret + userId), 0, 16)`
-- Pass plaintext username/password to the browser as template variables
-- The exercise page POSTs credentials through the proxy to Kolibri's session API before loading the iframe
+### What we built
 
-This means:
-- The shared secret must be stable forever (rotating it orphans all Kolibri accounts)
-- Credentials are visible in page source
-- Every exercise load requires a full login round-trip
+A small Kolibri plugin that lets a facility admin ask for a learner's session. KUBO can use it instead of the password. The code, its limits and our questions are in the [`kubo-kolibri` proposal](https://github.com/kubo-global/kubo-kolibri/blob/main/docs/proposals/admin-delegated-learner-session.md).
 
 ### The ask
 
-A token exchange endpoint:
-
-```
-POST /api/auth/partner-session/
-{
-  "partner_id": "kubo",
-  "token": "<signed JWT or HMAC>",
-  "kolibri_user_id": "abc123"
-}
-```
-
-Returns a session cookie or token. Alternatively: support for a signed URL parameter on content URLs that establishes a session without a separate login call.
+Tell us whether this belongs in Kolibri, and in what form.
 
 ### Impact
 
-Standard integration pattern. Any LMS, SIS, or school management platform that provisions Kolibri users needs this. Combined with Proposal 1 (embed mode), this would enable zero-proxy Kolibri embedding.
+Any school system that shows Kolibri content behind its own login needs this.
 
 ---
 
@@ -194,9 +178,9 @@ Real-time integration without polling. Useful for dashboards, learning analytics
 
 | Proposal | Eliminates | Risk if not addressed | Effort for LE |
 |----------|-----------|----------------------|---------------|
-| 1. Embed mode | 460-line proxy, DOM polling, CSS injection | Any Kolibri frontend change breaks embedding | Medium |
+| 1. Embed mode | 500-line proxy, DOM polling, CSS injection | Any Kolibri frontend change breaks embedding | Medium |
 | 2. Content import API | Direct SQLite writes, MPTT computation, migration faking | Any Django migration breaks teacher-authored exercises | Medium |
-| 3. Token-based SSO | Deterministic passwords, plaintext credentials | Security concern, credential rotation impossible | Low |
+| 3. Session without a password | Derived passwords | One shared secret protects every account and cannot be changed | Low |
 | 4. Perseus spec | Format guesswork | Subtle breakage on Kolibri upgrades | Low (documentation) |
 | 5. Completion events | Attempt log polling, race conditions | Occasional missed scores | Low |
 
