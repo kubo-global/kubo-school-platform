@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -126,12 +127,60 @@ class KuboMenuTest extends TestCase
         $this->answer('What for two?', str_repeat(self::DOWN, 4)."\r");
         $this->answer('Pupils of two?', "\r");
         $this->answer("The pupil's id", "\r");
-        $this->answer('What for two?', "\r");      // still on pupils
         $this->answer('Pupils of two?', "k\r");    // up from the first is the last: back
         $this->answer('What for two?', 'q');
         $this->closed();
 
         $this->assertSame('', $this->ran());
+    }
+
+    #[Test]
+    #[TestWith(["\033"], 'esc')]
+    #[TestWith(["\033[D"], 'left')]
+    #[TestWith(["\033OD"], 'left, in application mode')]
+    public function a_key_goes_back_one_step_at_a_time(string $back): void
+    {
+        $this->open();
+        $this->answer('Which school?', self::DOWN."\r");
+        $this->answer('back to the schools', '');
+        $this->assertMatchesRegularExpression('/What for two\?\s+← back/', $this->plain($this->screen));
+        $this->answer('What for two?', str_repeat(self::DOWN, 6)."\r");
+        $this->answer('Settings of two?', self::DOWN.self::DOWN."\r");
+        $this->answer('The photo of two?', $back);
+        $this->answer('Settings of two?', "\r");     // still on the photo
+        $this->answer('The photo of two?', $back);
+        $this->answer('Settings of two?', $back);
+        $this->answer('What for two?', $back);
+        $this->answer('Which school?', $back);       // nothing before this one
+        $this->answer('Which school?', "\r");        // still on two
+        $this->answer('What for two?', 'q');
+        $this->closed();
+
+        $this->assertSame('', $this->ran());
+    }
+
+    #[Test]
+    public function back_from_the_classes_or_a_file_is_back_to_the_list_before_it(): void
+    {
+        $this->open();
+        $this->answer('Which school?', "\r");
+        $this->answer('What for one?', str_repeat(self::DOWN, 7)."\r");
+        $this->answer('The school one?', "\r");
+        $this->answer('The structure of one?', self::DOWN."\r");
+        $this->answer('The changed file', "\r");
+        $this->answer('The structure of one?', "\033");
+        $this->answer('The school one?', "\033");
+        $this->answer('What for one?', str_repeat('k', 4)."\r");
+        $this->answer('Which PDF files for one?', self::DOWN."\r");
+        $this->answer('For which class?', "\033");
+        $this->answer('Which PDF files for one?', "\r");     // still on the term cards
+        $this->answer('For which class?', "\r");
+        $this->answer('Which term', "\r");
+        $this->past('Copied to this machine');
+        $this->answer('What for one?', 'q');
+        $this->closed();
+
+        $this->assertCount(1, array_filter(explode("\n", $this->ran())), 'the files are made once');
     }
 
     #[Test]
@@ -143,7 +192,7 @@ class KuboMenuTest extends TestCase
         $this->answer('Pupils of one?', "\r");
         $this->answer("The pupil's id", "Sam Example\r");
         $this->answer('And this pupil?', "k\r");
-        $this->answer('What for one?', "\r");
+        $this->answer('Pupils of one?', 'q');
         $after = $this->closed();
 
         $this->assertStringContainsString('pupil /srv/kubo Sam\ Example', $this->ran());

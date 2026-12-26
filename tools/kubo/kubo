@@ -1117,7 +1117,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.30.1"
+KUBO_VERSION="0.30.2"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1282,7 +1282,7 @@ C_OFF=$'\033[0m'
 # for as long as a menu waits for a key. Frames come from awk through fd 3 and
 # are kept in FRAMES after their first showing. BELOW counts the lines printed
 # under the banner, so `kubo banner` can draw a frame back in place.
-INTRO=18; LOOP=156; FRAMES=(); READ=0; BELOW=0; TICK=0; SPIN=0; STTY=""; PICK_AT=0
+INTRO=18; LOOP=156; FRAMES=(); READ=0; BELOW=0; TICK=0; SPIN=0; STTY=""; PICK_AT=0; SCHOOL_AT=0
 
 # The menu has a screen of its own (the terminal's alternate screen, as full-
 # screen programs use): SCREEN is 1 while it is up, SIZE the rows and columns it
@@ -1344,6 +1344,13 @@ spin() {
     TICK=$(( (TICK + 1) % LOOP ))
 }
 
+# After an escape: the rest of an arrow key, or nothing when it was esc itself. Over a
+# slow line the rest comes a moment later, so an arrow is not taken for esc.
+key_rest() {
+    KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"
+    if [ "$KEY" = $'\033' ]; then sleep 0.045; KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"; fi
+}
+
 # One key from the terminal, or nothing after about 45 ms; the cube turns while
 # it waits. bash 3.2 (macOS) has no fractional `read -t`, and `read -n1` sets
 # the terminal back to blocking, so the key is read with dd on a terminal set
@@ -1354,7 +1361,7 @@ key() {
     KEY=""
     while :; do
         KEY="$(dd bs=1 count=1 2>/dev/null </dev/tty)"
-        if [ "$KEY" = $'\033' ]; then KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"; fi
+        [ "$KEY" != $'\033' ] || key_rest
         [ -n "$KEY" ] && return 0
         size="$(stty size </dev/tty 2>/dev/null)"
         if [ "$SCREEN" -eq 1 ] && [ "$size" != "$SIZE" ]; then KEY=resize; return 0; fi
@@ -1412,9 +1419,13 @@ draw() {
     printf '%s' "$out"
 }
 
+# pick <title> <option>...: the number of the one chosen, in PICK. An option "back" or
+# "back to ..." is what esc and the left arrow choose; the title then says there is one.
 pick() {
     local title="$1"; shift
-    local n=$# i=$PICK_AT first=1
+    local n=$# i=$PICK_AT first=1 back=-1 b=0 o
+    for o in "$@"; do case "$o" in back|"back to "*) back=$b ;; esac; b=$((b + 1)); done
+    [ "$back" -lt 0 ] || title="$title   ${C_GREY}← back${C_OFF}"
     PICK_AT=0
     STTY="$(stty -g </dev/tty)"
     stty -icanon -echo -icrnl min 0 time 0 </dev/tty
@@ -1435,6 +1446,8 @@ pick() {
             $'\033[A'|$'\033OA'|k) i=$(( (i + n - 1) % n )) ;;
             $'\033[B'|$'\033OB'|j) i=$(( (i + 1) % n )) ;;
             q) exit 0 ;;
+            $'\033'|$'\033[D'|$'\033OD')
+                if [ "$back" -ge 0 ]; then stty "$STTY" </dev/tty; PICK=$back; return 0; fi ;;
             r)  # the whole of the last answer, in less on the same screen
                 if [ "$SCREEN" -eq 1 ] && [ -n "$ANSWER" ]; then
                     stty "$STTY" </dev/tty; printf '\033[?25h\033[H\033[J'
@@ -1566,12 +1579,17 @@ run() {
     printf '\033[r\033[?25l'
 }
 
+# Back is always one step. A menu_ function returns 1 for "back" in its first list, and
+# 2 for "back" further in: that first list comes again, with SUB_AT the line it was on.
+SUB_AT=""
+
 # A list under one line of the menu: sub <title> "<what>|<label>"... The choice is in
 # ACT; it fails on "back".
 sub() {
     local title="$1"; shift
     pick "$title" "${@#*|}" "back"
     [ "$PICK" -lt $# ] || return 1
+    [ -n "$SUB_AT" ] || SUB_AT=$PICK
     shift "$PICK"
     ACT="${1%%|*}"
 }
@@ -1619,16 +1637,20 @@ menu_save() {
 
 # menu_file <school> <name> <what it is>: get it as a file, or apply a changed one.
 menu_file() {
-    local APPROVAL="$APPROVAL"
-    sub "$3 of $1?" "get|get it as a file, on this computer" "put|apply a changed file: preview, ask, apply" || return 1
-    if [ "$ACT" = get ]; then run "$1" "$2, as a file" menu_save "$1" "$2"; return 0; fi
-    ask_path "The changed file" || return 1
-    set -- "$1" "$2" "$LINE"
-    if [ "$2" = roles ] && [ -z "$APPROVAL" ]; then
-        ask_line "Who approved it, or the approval's reference (enter to go back):" || return 1
+    local APPROVAL="$APPROVAL" file
+    while :; do
+        sub "$3 of $1?" "get|get it as a file, on this computer" "put|apply a changed file: preview, ask, apply" || return 1
+        if [ "$ACT" = get ]; then run "$1" "$2, as a file" menu_save "$1" "$2"; return 0; fi
+        PICK_AT=1   # where "back" comes back to
+        ask_path "The changed file" || continue
+        file="$LINE"
+        [ "$2" = roles ] && [ -z "$APPROVAL" ] || break
+        ask_line "Who approved it, or the approval's reference (enter to go back):" || continue
         APPROVAL="$LINE"
-    fi
-    run "$1" "$2" "cmd_$2" "$1" "$3"
+        break
+    done
+    PICK_AT=0
+    run "$1" "$2" "cmd_$2" "$1" "$file"
 }
 
 menu_reports() {
@@ -1638,19 +1660,22 @@ menu_reports() {
     [ "$RC" -eq 0 ] || return 0
     while IFS= read -r c; do classes+=("$c"); done < <(tr -d '\r' <"$ANSWER" | report_classes)
     [ "${#classes[@]}" -gt 0 ] || return 0
-    sub "Which PDF files for $1?" "overview|marks overview: what is in KUBO, for the school to check first" "cards|term cards: one per pupil" \
-        "sheets|term sheets: one page per class, to copy into report books" \
-        "books|report books: the whole year per pupil" "blank-books|blank report books: to fill in by hand" || return 1
-    kind="$ACT"
-    SIZE="$(stty size </dev/tty 2>/dev/null)"
-    if [ $((${#classes[@]} + 6)) -le "${SIZE% *}" ]; then
-        pick "For which class?" "every class" "${classes[@]}" "back"
-        [ "$PICK" -le "${#classes[@]}" ] || return 1
-        if [ "$PICK" -eq 0 ]; then class=all; else class="${classes[$((PICK - 1))]}"; fi
-    else
-        ask_line "For which class, or all (enter to go back):" || return 1
-        class="$LINE"
-    fi
+    while :; do
+        sub "Which PDF files for $1?" "overview|marks overview: what is in KUBO, for the school to check first" "cards|term cards: one per pupil" \
+            "sheets|term sheets: one page per class, to copy into report books" \
+            "books|report books: the whole year per pupil" "blank-books|blank report books: to fill in by hand" || return 1
+        kind="$ACT"
+        SIZE="$(stty size </dev/tty 2>/dev/null)"
+        if [ $((${#classes[@]} + 6)) -le "${SIZE% *}" ]; then
+            pick "For which class?" "every class" "${classes[@]}" "back"
+            [ "$PICK" -le "${#classes[@]}" ] || { PICK_AT="$SUB_AT"; SUB_AT=""; continue; }
+            if [ "$PICK" -eq 0 ]; then class=all; else class="${classes[$((PICK - 1))]}"; fi
+        else
+            ask_line "For which class, or all (enter to go back):" || { PICK_AT="$SUB_AT"; SUB_AT=""; continue; }
+            class="$LINE"
+        fi
+        break
+    done
     case "$kind" in overview|cards|sheets) ask_line "Which term (enter for the current one):" && term="$LINE" ;; esac
     run "$1" "reports $kind $class${term:+ $term}" cmd_reports "$1" "$kind" "$class" "$term"
 }
@@ -1662,29 +1687,29 @@ menu_pupils() {
         "rollover|the new school year: its classes, and where the pupils go" || return 1
     case "$ACT" in
         pupil)
-            ask_line "The pupil's id, or first and last name (enter to go back):" || return 1
+            ask_line "The pupil's id, or first and last name (enter to go back):" || return 2
             pupil="$LINE"
             # the title does not repeat what was typed: the answers stay in the terminal
             run "$1" pupil cmd_pupil "$1" "$pupil"
             [ "$RC" -eq 0 ] || return 0
-            sub "And this pupil?" "move|move to another class of this year" "left|left the school" "back|is back at school" || return 0
+            sub "And this pupil?" "move|move to another class of this year" "left|left the school" "back|is back at school" || return 2
             if [ "$ACT" = move ]; then
-                ask_line "To which class, such as Grade 3 B (enter to go back):" || return 0
+                ask_line "To which class, such as Grade 3 B (enter to go back):" || return 2
                 run "$1" "pupil move" cmd_pupil "$1" "$pupil" move "$LINE"
             else
                 run "$1" "pupil $ACT" cmd_pupil "$1" "$pupil" "$ACT"
             fi ;;
         import)
-            ask_path "The folder with the class lists, or one list" || return 1
+            ask_path "The folder with the class lists, or one list" || return 2
             file="$LINE"
             if [ -d "$file" ]; then run "$1" import cmd_import "$1" "$file"; return 0; fi
             ask_line "Which grade, such as Grade 1 (enter to read it from the file's name):" && grade="$LINE"
-            [ -z "$grade" ] || ask_line "Which class, such as A (enter to go back):" || return 1
+            [ -z "$grade" ] || ask_line "Which class, such as A (enter to go back):" || return 2
             run "$1" import cmd_import "$1" "$file" "$grade" "${grade:+$LINE}" ;;
         teachers)
-            ask_path "The list: grade, class, first name, last name per line" || return 1
+            ask_path "The list: grade, class, first name, last name per line" || return 2
             run "$1" teachers cmd_teachers "$1" "$LINE" ;;
-        rollover) menu_file "$1" rollover "The new school year" ;;
+        rollover) menu_file "$1" rollover "The new school year" || return 2 ;;
     esac
 }
 
@@ -1699,16 +1724,16 @@ menu_settings() {
             run "$1" settings cmd_settings "$1"
             [ "$RC" -eq 0 ] || return 0
             show_answer
-            ask_line "Which setting (enter to go back):" || return 0
+            ask_line "Which setting (enter to go back):" || return 2
             key="$LINE"
-            ask_line "Its new value (enter to go back):" || return 0
+            ask_line "Its new value (enter to go back):" || return 2
             run "$1" "set $key" cmd_set "$1" "$key" "$LINE" ;;
         photo|logo)
             kind="$ACT"
-            sub "The $kind of $1?" "see|see what is set" "put|set another image" "remove|remove it" || return 1
+            sub "The $kind of $1?" "see|see what is set" "put|set another image" "remove|remove it" || return 2
             case "$ACT" in
                 see) run "$1" "$kind" cmd_image "$kind" "$1" ;;
-                put) ask_path "The image: JPG, PNG or WebP" || return 1
+                put) ask_path "The image: JPG, PNG or WebP" || return 2
                      run "$1" "$kind" cmd_image "$kind" "$1" "$LINE" ;;
                 remove) run "$1" "$kind remove" cmd_image "$kind" "$1" remove ;;
             esac ;;
@@ -1724,32 +1749,32 @@ menu_school() {
         "open|write down something not known yet" "confirm|something written down is settled" \
         "setup|set up a fresh install from a school file" || return 1
     case "$ACT" in
-        structure) menu_file "$1" structure "The structure" ;;
-        staff) menu_file "$1" staff "The staff" ;;
-        roles) menu_file "$1" roles "The roles" ;;
-        mapping) menu_file "$1" mapping "The content mapping" ;;
+        structure) menu_file "$1" structure "The structure" || return 2 ;;
+        staff) menu_file "$1" staff "The staff" || return 2 ;;
+        roles) menu_file "$1" roles "The roles" || return 2 ;;
+        mapping) menu_file "$1" mapping "The content mapping" || return 2 ;;
         search)
-            ask_line "Which words (enter to go back):" || return 1
+            ask_line "Which words (enter to go back):" || return 2
             run "$1" "mapping search $LINE" cmd_mapping "$1" search "$LINE" ;;
         curriculum)
             run "$1" curriculum cmd_curriculum "$1"
             [ "$RC" -eq 0 ] || return 0
             show_answer
-            ask_line "Which one to install, by its name (enter to go back):" || return 0
+            ask_line "Which one to install, by its name (enter to go back):" || return 2
             run "$1" "curriculum $LINE" cmd_curriculum "$1" "$LINE" ;;
         open)
-            ask_line "A short name for it, such as year.dates (enter to go back):" || return 1
+            ask_line "A short name for it, such as year.dates (enter to go back):" || return 2
             key="$LINE"
-            ask_line "What is not known yet (enter to go back):" || return 1
+            ask_line "What is not known yet (enter to go back):" || return 2
             run "$1" "open $key" cmd_open "$1" "$key" "$LINE" ;;
         confirm)
             run "$1" readiness cmd_readiness "$1"
             [ "$RC" -eq 0 ] || return 0
             show_answer
-            ask_line "Which one is settled, by its short name (enter to go back):" || return 0
+            ask_line "Which one is settled, by its short name (enter to go back):" || return 2
             run "$1" "confirm $LINE" cmd_confirm "$1" "$LINE" ;;
         setup)
-            ask_path "The school file" || return 1
+            ask_path "The school file" || return 2
             run "$1" setup cmd_setup "$1" "$LINE" ;;
     esac
 }
@@ -1774,13 +1799,13 @@ choose_school() {
                # the kubo that is open now is still the old one
                if grep -q '^Updated kubo' "$ANSWER"; then echo "Leave and open kubo again to use it." >>"$ANSWER"; fi ;;
             4) exit 0 ;;
-            *) school="${names[$PICK]}"; return 0 ;;
+            *) school="${names[$PICK]}"; SCHOOL_AT=$PICK; return 0 ;;
         esac
     done
 }
 
 cmd_menu() {
-    local names school act at=0 n="${#MENU[@]}"
+    local names school act went at=0 n="${#MENU[@]}"
     need_schools
     names=($(schools | awk '{print $1}'))
     [ "${#names[@]}" -gt 0 ] || die "no schools in the list"
@@ -1794,13 +1819,20 @@ cmd_menu() {
     choose_school
     while :; do
         PICK_AT=$at
-        pick "What for $school?" "${MENU[@]#*|}" "another school" "leave"
+        pick "What for $school?" "${MENU[@]#*|}" "back to the schools" "leave"
         [ "$PICK" -le "$n" ] || return 0
-        if [ "$PICK" -eq "$n" ]; then choose_school; at=0; continue; fi
+        if [ "$PICK" -eq "$n" ]; then PICK_AT=$SCHOOL_AT; choose_school; at=0; continue; fi
         at=$PICK   # where "back" comes back to
         act="${MENU[$PICK]%%|*}"
         case "$act" in
-            *+) "menu_${act%+}" "$school" || continue ;;
+            *+)
+                SUB_AT=""
+                while :; do
+                    went=0; "menu_${act%+}" "$school" || went=$?
+                    [ "$went" -eq 2 ] || break
+                    PICK_AT="${SUB_AT:-0}"; SUB_AT=""
+                done
+                [ "$went" -eq 0 ] || continue ;;
             *) run "$school" "$act" "cmd_$act" "$school" ;;
         esac
         at=$((n + 1))   # after an answer, "leave" is ready on enter
@@ -2825,7 +2857,7 @@ ckey() {
     KEY=""
     while :; do
         KEY="$(dd bs=1 count=1 2>/dev/null </dev/tty)"
-        if [ "$KEY" = $'\033' ]; then KEY="$KEY$(dd bs=1 count=2 2>/dev/null </dev/tty)"; fi
+        [ "$KEY" != $'\033' ] || key_rest
         [ -n "$KEY" ] && return 0
         size="$(stty size </dev/tty 2>/dev/null)"
         if [ "$size" != "$CSIZE" ]; then KEY=resize; return 0; fi
