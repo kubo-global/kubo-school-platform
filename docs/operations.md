@@ -172,3 +172,15 @@ It needs about as much free space as the `vendor` folder and one backup. This co
 for the update itself and is removed afterwards, so still make a backup **before** updating.
 `kubo deploy` does that for you.
 
+### Rehearsing an update
+
+A pull request that touches the database or the update itself is tried on MariaDB by the
+"Update rehearsal" check: an older KUBO with the invented demo school is updated with
+`deploy.sh`, and every mark, total and position has to be the same afterwards. A backup and a
+restore are tried too. To run it on your own computer, with a MariaDB that holds nothing you need:
+
+```bash
+DB_PORT=3306 DB_USERNAME=root DB_PASSWORD=... tests/UpdateRehearsal/run.sh origin/main
+```
+
+When a migration is meant to remove rows, name the table in `tests/UpdateRehearsal/compare.php`.

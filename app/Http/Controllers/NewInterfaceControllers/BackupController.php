@@ -62,6 +62,7 @@ class BackupController extends Controller
         $dbUser = config('database.connections.mysql.username');
         $dbPass = config('database.connections.mysql.password');
         $dbHost = config('database.connections.mysql.host');
+        $dbPort = (string) (config('database.connections.mysql.port') ?: 3306);
         $dbSocket = config('database.connections.mysql.unix_socket');
 
         $filename = $dbName . '-' . now()->format('Y-m-d-His') . '.sql.gz';
@@ -71,10 +72,11 @@ class BackupController extends Controller
         $passArg = $dbPass ? "-p" . escapeshellarg($dbPass) : '';
         $socketArg = $dbSocket ? "--socket=" . escapeshellarg($dbSocket) : '';
         $cmd = sprintf(
-            'mysqldump --comments -u %s %s -h %s %s %s | gzip > %s 2>&1',
+            'mysqldump --comments -u %s %s -h %s -P %s %s %s | gzip > %s 2>&1',
             escapeshellarg($dbUser),
             $passArg,
             escapeshellarg($dbHost),
+            escapeshellarg($dbPort),
             $socketArg,
             escapeshellarg($dbName),
             escapeshellarg($tempPath)
