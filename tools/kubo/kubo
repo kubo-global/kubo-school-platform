@@ -531,12 +531,12 @@ cmd_status() {
 # server and copies it to this machine. Prints the server-side path.
 BACKUP_SCRIPT='
 env_get() { grep "^$1=" .env | tail -1 | cut -d= -f2- | sed -e "s/^\"//" -e "s/\"$//" -e "s/^'"'"'//" -e "s/'"'"'$//"; }
-db=$(env_get DB_DATABASE); user=$(env_get DB_USERNAME); host=$(env_get DB_HOST)
+db=$(env_get DB_DATABASE); user=$(env_get DB_USERNAME); host=$(env_get DB_HOST); port=$(env_get DB_PORT)
 [ -n "$db" ] && [ -n "$user" ] || { echo "no DB_DATABASE or DB_USERNAME in .env" >&2; exit 1; }
 mkdir -p "$HOME/kubo-backups"
 out="$HOME/kubo-backups/kubo-$(date +%Y%m%d-%H%M%S).sql.gz"
 set -o pipefail
-MYSQL_PWD=$(env_get DB_PASSWORD) mysqldump --single-transaction --routines -h "${host:-127.0.0.1}" -u "$user" "$db" | gzip > "$out" || { rm -f "$out"; echo "mysqldump failed" >&2; exit 1; }
+MYSQL_PWD=$(env_get DB_PASSWORD) mysqldump --single-transaction --routines -h "${host:-127.0.0.1}" -P "${port:-3306}" -u "$user" "$db" | gzip > "$out" || { rm -f "$out"; echo "mysqldump failed" >&2; exit 1; }
 size=$(wc -c < "$out")
 [ "$size" -gt 2000 ] || { echo "dump is only $size bytes, something is wrong" >&2; exit 1; }
 # Keep only the three newest dumps on the server: the SD card is small.
@@ -1117,7 +1117,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.30.0"
+KUBO_VERSION="0.30.1"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots

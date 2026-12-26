@@ -124,6 +124,9 @@ class RestoreBackup extends Command
         if (! empty($cfg['host'])) {
             $args .= ' -h '.escapeshellarg($cfg['host']);
         }
+        if (! empty($cfg['port'])) {
+            $args .= ' -P '.escapeshellarg((string) $cfg['port']);
+        }
         if (! empty($cfg['unix_socket'])) {
             $args .= ' --socket='.escapeshellarg($cfg['unix_socket']);
         }
