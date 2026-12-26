@@ -97,9 +97,14 @@ a browser on the machine or the school's LAN and you are signed in.
 
 ## Routine maintenance
 
-- **Logs & disk.** Laravel writes to `storage/logs`; configure `logrotate` so an offline device
-  doesn't fill its disk. Old backups also accumulate under `storage/app/`, prune them.
-- **Disk space.** Monitor free space, a full disk takes down MySQL and the backup job.
+- **When someone calls.** The page *Backups and server* shows what to ask for first: the server's
+  name, the KUBO version, the date and time, since when it is on, free space, and whether Kolibri
+  answers. The headmaster and admins can read it out; it holds no pupils and no passwords.
+- **Logs.** KUBO writes one file a day to `storage/logs` and keeps the last 14. A `laravel.log`
+  without a date is from an older version and can go. Old backups accumulate under `storage/app/`,
+  prune them.
+- **Disk space.** Below 2 GB free, the dashboard says that the server is almost full. A full disk
+  takes down MySQL and the backup job.
 - **Time.** Keep the device clock correct (term/NAT logic is date-driven); use an RTC module or
   NTP when the device occasionally sees the internet.
 

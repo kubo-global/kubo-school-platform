@@ -9,6 +9,7 @@ use App\Models\SchoolConfig;
 use App\Operations\SchoolSettings;
 use App\Support\BackupStatus;
 use App\Support\DatabaseDump;
+use App\Support\ServerStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Process;
 
@@ -26,6 +27,7 @@ class BackupController extends Controller
         return view('pages.backup.index', [
             'copies' => BackupStatus::copies(),
             'contact' => BackupStatus::contact(),
+            'server' => ServerStatus::lines(),
             // The headmaster sees the two copies and whom to call; the list, the
             // download and the IT notes are for whoever looks after the server.
             'managesBackups' => $managesBackups = $request->user()->can('manage backups'),
