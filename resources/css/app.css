@@ -150,3 +150,90 @@
     --color-pink-900: #79243e;
     --color-pink-950: #43101f;
 }
+
+/* On a phone the page itself scrolls, and nothing can stay in place in it. The mark
+   book needs its subject titles in view, so there the shell is one screen high, as on
+   a laptop, and the content scrolls inside it. */
+body > div:has(.markbook) { height: 100vh; height: 100dvh; min-height: 0; }
+
+/* The mark book (pages/scorebook/_mark-book): one ruled grid, like the paper one.
+   Ink on white. Blue is where you are and what you can press, red is wrong;
+   nothing else has a colour. Its own tokens, until the rest of KUBO moves over. */
+@layer components {
+    .markbook {
+        --mb-ink: #262c40; --mb-soft: #454b5c; --mb-rule: #7f8593; --mb-line: #e6e8ec;
+        --mb-row: #f8f8f9; --mb-hover: #f0f1f3; --mb-blue: #426eb0; --mb-blue-dark: #255090; --mb-red: #c81e2b;
+        --mb-names: 11.5rem; --mb-cell: 6.125rem;
+        color: var(--mb-ink); font-size: 1rem; line-height: 1.5; width: fit-content; min-width: 100%; padding-bottom: 7rem;
+    }
+    .markbook :focus-visible { outline: 3px solid var(--mb-blue); outline-offset: 2px; }
+    .markbook button:not(.done), .markbook-tools a, .markbook-back { min-height: 2.75rem; color: var(--mb-blue-dark); font-weight: 500; text-align: left; }
+    .markbook button:not(.done):hover, .markbook-tools a:hover, .markbook-back:hover { text-decoration: underline; text-underline-offset: .2em; }
+    .markbook-bar button, .markbook-gaps button:not(.soft) { flex: none; }
+    .markbook button.soft { color: var(--mb-soft); }
+    .markbook-back { display: inline-flex; align-items: center; gap: .5rem; margin-top: -.5rem; }
+    .markbook-back svg { width: 1.25rem; height: 1.25rem; }
+    .markbook-back, .markbook-top, .markbook-note, .markbook-gaps { position: sticky; left: 0; }
+    .markbook-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: .25rem 2rem; max-width: min(100%, 72rem); margin-bottom: 1rem; }
+    .markbook h1 { font-size: 1.625rem; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+    .markbook-top p, .markbook-note { color: var(--mb-soft); }
+    .markbook-note { margin-bottom: 1rem; }
+    .markbook-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; }
+    .markbook-tools a { display: inline-flex; align-items: center; }
+    .markbook fieldset { display: flex; gap: 1.25rem; }
+    .markbook fieldset label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; }
+    .markbook fieldset input { width: 1.25rem; height: 1.25rem; accent-color: var(--mb-blue); }
+
+    .markbook table { width: calc(var(--mb-names) + var(--columns) * var(--mb-cell)); min-width: min(100%, var(--mb-names) + var(--columns) * 7.5rem); color: inherit; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+    .markbook thead th { position: sticky; top: 0; z-index: 2; width: var(--mb-cell); padding: .75rem 0 .75rem; background: #fff; border-bottom: 1px solid var(--mb-rule); font-size: .9375rem; letter-spacing: -.01em; font-weight: 500; hyphens: auto; line-height: 1.25; text-align: center; vertical-align: bottom; overflow-wrap: break-word; }
+    .markbook thead span, .markbook thead label { display: block; font-size: .875rem; font-weight: 400; line-height: 1.4; }
+    .markbook thead .pinned { color: var(--mb-red); }
+    .markbook thead button { min-height: 0; padding: .375rem .125rem; }
+    .markbook thead input { width: 3.5rem; height: 2.75rem; border: 1px solid var(--mb-rule); border-radius: .375rem; text-align: center; font-size: 1rem; }
+    .markbook thead th:first-child, .markbook tbody th { position: sticky; left: 0; width: var(--mb-names); padding: .25rem 1rem .25rem .75rem; text-align: left; }
+    .markbook thead th:first-child { z-index: 3; padding-bottom: .75rem; }
+    .markbook tbody th { z-index: 1; font-weight: 400; line-height: 1.3; }
+    .markbook tbody tr > * { height: 3.25rem; background: #fff; }
+    .markbook tbody tr:last-child > * { border-bottom: 1px solid var(--mb-line); }
+    .markbook tbody tr:nth-child(even) > * { --mb-under: var(--mb-row); background: var(--mb-row); }
+    .markbook tbody .m { padding: 0; border-left: 1px solid var(--mb-line); }
+    .markbook tbody .m + .read, .markbook tbody .m + .total { border-left: 1px solid var(--mb-line); }
+    .markbook .read { color: var(--mb-soft); text-align: center; }
+    .markbook .total { text-align: center; font-weight: 600; }
+    .markbook form { position: relative; }
+    .markbook-tip { position: absolute; z-index: 4; transform: translate(-50%, calc(-100% - 3px)); padding: .375rem .75rem; border-radius: .5rem; background: #fff; color: var(--mb-red); font-size: .9375rem; font-weight: 500; line-height: 1.35; white-space: nowrap; pointer-events: none; box-shadow: 0 0 0 1px rgb(38 44 64 / .1), 0 6px 18px rgb(38 44 64 / .18); }
+    .markbook-tip::after { content: ''; position: absolute; left: calc(50% + var(--arrow, 0px) - .3rem); bottom: -.3rem; width: .6rem; height: .6rem; background: #fff; transform: rotate(45deg); box-shadow: 1px 1px 0 rgb(38 44 64 / .1); }
+    /* Numbers end under each other and stand in the middle of the cell. */
+    .markbook td input { display: block; width: 100%; height: 3.25rem; padding: 0 calc(50% - 1.1ch) 0 0; border: 0; border-radius: .375rem; background: none; color: inherit; font-size: 1.125rem; font-weight: 450; text-align: right; scroll-margin: 6rem 2rem 7rem calc(var(--mb-names) + 1rem); }
+    /* A mark still to fill in: a short line to write on, as on a paper form. */
+    .markbook td input:placeholder-shown:not(:focus) { background: linear-gradient(var(--mb-rule), var(--mb-rule)) center calc(50% + .6rem) / 1.5rem 1px no-repeat; }
+    .markbook td input:hover:not(:focus) { background-color: var(--mb-hover); }
+    .markbook td input:focus { outline: 2px solid var(--mb-blue); outline-offset: -3px; background: #fff; box-shadow: none; }
+    .markbook td input[aria-invalid] { padding: 0; color: var(--mb-red); background: #fdeeef; box-shadow: inset 0 0 0 3px var(--mb-under, #fff); font-weight: 600; text-align: center; }
+    .markbook td input[aria-invalid]:focus { outline-color: var(--mb-red); }
+    .markbook td input[data-absent="1"] { padding: 0; color: var(--mb-soft); font-size: 1rem; font-weight: 400; text-align: center; }
+
+    .markbook-gaps { width: min(34rem, 100vw - 3.5rem); margin-top: 1.75rem; padding: 0 .75rem; }
+    .markbook-gaps h2 { font-size: 1rem; font-weight: 600; }
+    .markbook-gaps li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+
+    .markbook-bar { position: fixed; inset: auto 0 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 1.5rem; padding: .625rem 1.5rem; background: #fff; border-top: 1px solid var(--mb-line); }
+    .markbook-bar .here { display: flex; align-items: center; gap: 1rem; margin-right: auto; padding-left: var(--mb-menu, 0); }
+    .markbook-bar .state { color: var(--mb-soft); }
+    .markbook-bar .bad, .markbook .markbook-bar button.bad { color: var(--mb-red); font-weight: 600; }
+    .markbook .done { min-height: 3rem; padding: 0 1.5rem; border-radius: .5rem; background: var(--mb-blue); color: #fff; font-weight: 600; }
+    .markbook .done:hover { background: var(--mb-blue-dark); }
+    @media (min-width: 640px) { .markbook-bar { --mb-menu: 14rem; } }
+
+    @media (max-width: 40rem) {
+        .markbook { --mb-names: 8.25rem; --mb-cell: 6.125rem; padding-bottom: 9rem; }
+        .markbook h1 { font-size: 1.375rem; }
+        .markbook thead th:first-child, .markbook tbody th { padding-left: .25rem; padding-right: .5rem; }
+        .markbook-top { max-width: calc(100vw - 3rem); }
+        .markbook-bar { padding: .25rem 1rem .5rem; }
+        .markbook-bar .here { width: 100%; justify-content: space-between; }
+        .markbook-bar .state { margin-right: auto; }
+        .markbook-gaps { padding: 0 .25rem; }
+    }
+    @media (forced-colors: active) { .markbook-tip { border: 1px solid CanvasText; } .markbook td input[aria-invalid] { outline: 3px solid CanvasText; outline-offset: -3px; } }
+}

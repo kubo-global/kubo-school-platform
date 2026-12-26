@@ -167,7 +167,7 @@ class ScoreEntryHardeningTest extends TestCase
             ->getContent();
 
         $cell = 'name="scores['.$this->maths->id.']['.$this->pupil->id.']"';
-        $this->assertMatchesRegularExpression('/max="25"\s+'.preg_quote($cell, '/').'/', $html);
+        $this->assertMatchesRegularExpression('/'.preg_quote($cell, '/').'[^>]*data-max="25"/', $html);
     }
 
     #[Test]
@@ -182,8 +182,8 @@ class ScoreEntryHardeningTest extends TestCase
             ->getContent();
 
         // Only mark cells, and each mark as a share of its column's maximum.
-        $this->assertStringContainsString("input[type=number][name^='scores[']", $html);
-        $this->assertStringContainsString('/ 100 * max', $html);
+        $this->assertStringContainsString("this.cells().filter((el) => ! el.dataset.absent)", $html);
+        $this->assertStringContainsString('/ 100 * el.dataset.max', $html);
     }
 
     #[Test]

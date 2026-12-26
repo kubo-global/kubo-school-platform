@@ -4,6 +4,10 @@
 set -e
 cd "$(dirname "$0")/../.."
 
+# public/build is only rebuilt on main, after a merge. In CI, test a change with
+# its own styles. Elsewhere run `npm run build` yourself: it touches tracked files.
+if [ -n "${CI:-}" ]; then npm run build; fi
+
 export DEMO_MODE=true
 export KOLIBRI_URL=
 export DB_CONNECTION=sqlite
