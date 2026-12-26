@@ -116,23 +116,147 @@ class TermResultTest extends TestCase
     }
 
     #[Test]
-    public function the_autosave_is_told_which_columns_were_refused(): void
+    public function the_autosave_is_told_which_marks_were_refused(): void
     {
         // The autosave stays on the grid. Before, it followed the redirect and
-        // showed "Saved" for a column the server had left out.
+        // showed "Saved" for marks the server had left out.
         [$english, $other] = $this->offering->subjects($this->term2)->get()->take(2)->values()->all();
         $pupil = Enrollment::where('offering_id', $this->offering->id)->value('user_id');
+        $name = $this->pupilName($pupil);
 
         $this->actingAs($this->head)->postJson(route('term-grid.save', $this->offering), [
             'term' => $this->term2->id, 'month' => '2026-02', 'type' => 'Test',
             'max' => [$english->id => 25],
             'scores' => [$english->id => [$pupil => 72], $other->id => [$pupil => 20]],
-        ])->assertOk()->assertExactJson(['not_saved' => ["{$english->name} (marks above its maximum of 25)"]]);
+        ])->assertOk()->assertExactJson(['not_saved' => ["{$english->name} ({$name}: 72 is over 25)"]]);
 
         // The other column is saved all the same.
         $saved = Assessment::where('term_id', $this->term2->id)->whereMonth('date', 2)->pluck('id', 'subject_id');
         $this->assertArrayNotHasKey($english->id, $saved->all());
         $this->assertEquals(20, AssessmentScore::where('assessment_id', $saved[$other->id])->where('user_id', $pupil)->value('score'));
+    }
+
+    private function pupilName(int $id): string
+    {
+        $pupil = User::findOrFail($id);
+
+        return "{$pupil->first_name} {$pupil->last_name}";
+    }
+
+    /** Post one column of February's test out of 25, as the grid's autosave does. */
+    private function saveColumn(Subject $subject, array $marks, array $more = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($this->head)->postJson(route('term-grid.save', $this->offering), array_replace_recursive([
+            'term' => $this->term2->id, 'month' => '2026-02', 'type' => 'Test',
+            'max' => [$subject->id => 25], 'scores' => [$subject->id => $marks],
+        ], $more))->assertOk();
+    }
+
+    /** What is stored for February's test: pupil id => mark, or 'absent'. */
+    private function storedColumn(Subject $subject): array
+    {
+        return AssessmentScore::whereHas('assessment', fn ($q) => $q->where('subject_id', $subject->id)
+            ->where('term_id', $this->term2->id)->whereMonth('date', 2))->get()
+            ->mapWithKeys(fn ($s) => [$s->user_id => $s->absent ? 'absent' : (int) $s->score])->all();
+    }
+
+    #[Test]
+    public function one_impossible_mark_does_not_hold_up_the_rest_of_the_class(): void
+    {
+        $english = Subject::where('name', 'English language')->firstOrFail();
+        [$a, $b, $c] = Enrollment::where('offering_id', $this->offering->id)->pluck('user_id')->all();
+        $this->saveColumn($english, [$b => '9']);
+
+        $this->saveColumn($english, [$a => '18', $b => '31', $c => '24'])
+            ->assertExactJson(['not_saved' => ["{$english->name} ({$this->pupilName($b)}: 31 is over 25)"]]);
+
+        // The refused mark leaves the pupil's earlier mark as it was.
+        $this->assertEquals([$a => 18, $b => 9, $c => 24], $this->storedColumn($english));
+    }
+
+    #[Test]
+    public function only_whole_marks_are_saved_and_nothing_is_rounded(): void
+    {
+        $english = Subject::where('name', 'English language')->firstOrFail();
+        $pupils = Enrollment::where('offering_id', $this->offering->id)->pluck('user_id')->all();
+
+        foreach (['12.5', '7,5', '-3', '1e1', 'ab', '310'] as $wrong) {
+            $answer = $this->saveColumn($english, [$pupils[0] => $wrong, $pupils[1] => '0'])->json('not_saved');
+            $this->assertCount(1, $answer, $wrong);
+            $this->assertStringContainsString($wrong, $answer[0]);
+            $this->assertEquals([$pupils[1] => 0], $this->storedColumn($english), $wrong);
+        }
+
+        // More than three in one column: three by name, the rest as a count.
+        $answer = $this->saveColumn($english, array_fill_keys(array_slice($pupils, 0, 5), '99'))->json('not_saved.0');
+        $this->assertSame(3, substr_count($answer, '99 is over 25'));
+        $this->assertStringEndsWith(' and 2 more)', $answer);
+    }
+
+    #[Test]
+    public function a_column_with_only_impossible_marks_leaves_no_trace(): void
+    {
+        $english = Subject::where('name', 'English language')->firstOrFail();
+        $pupil = Enrollment::where('offering_id', $this->offering->id)->value('user_id');
+        $before = Assessment::count();
+
+        $this->saveColumn($english, [$pupil => '12.5']);
+
+        $this->assertSame($before, Assessment::count());
+    }
+
+    #[Test]
+    public function a_mark_the_teacher_empties_is_taken_away(): void
+    {
+        $english = Subject::where('name', 'English language')->firstOrFail();
+        [$a, $b, $c] = Enrollment::where('offering_id', $this->offering->id)->pluck('user_id')->all();
+        $this->saveColumn($english, [$a => '18', $b => '9'], ['absent' => [$english->id => [$c => 1]]]);
+        $this->assertEquals([$a => 18, $b => 9, $c => 'absent'], $this->storedColumn($english));
+
+        // An emptied mark, and a pupil who was not absent after all.
+        $this->saveColumn($english, [$a => '18', $b => '', $c => ''], ['cleared' => [$english->id => [$b => 1, $c => 1]]])
+            ->assertExactJson(['not_saved' => []]);
+        $this->assertEquals([$a => 18], $this->storedColumn($english));
+
+        // The very last one too. The column keeps its maximum for the next mark.
+        $this->saveColumn($english, [$a => ''], ['cleared' => [$english->id => [$a => 1]]]);
+        $this->assertSame([], $this->storedColumn($english));
+        $this->assertSame(25, (int) Assessment::where('subject_id', $english->id)->where('term_id', $this->term2->id)->whereMonth('date', 2)->value('max_score'));
+    }
+
+    #[Test]
+    public function a_blank_cell_that_nobody_emptied_never_takes_a_mark_away(): void
+    {
+        // The form posts every cell. A page that was open before a colleague
+        // entered a mark is blank there, and must not wipe it.
+        $english = Subject::where('name', 'English language')->firstOrFail();
+        [$a, $b] = Enrollment::where('offering_id', $this->offering->id)->pluck('user_id')->all();
+        $this->saveColumn($english, [$a => '18']);
+
+        $this->saveColumn($english, [$a => '', $b => '9']);
+
+        $this->assertEquals([$a => 18, $b => 9], $this->storedColumn($english));
+    }
+
+    #[Test]
+    public function a_subject_teacher_cannot_empty_another_subject(): void
+    {
+        [$english, $other] = $this->offering->subjects($this->term2)->get()->take(2)->values()->all();
+        $pupil = Enrollment::where('offering_id', $this->offering->id)->value('user_id');
+        $this->saveColumn($english, [$pupil => '18']);
+
+        $teacher = User::create(['first_name' => 'Example', 'last_name' => 'Teacher', 'password' => bcrypt('secret'), 'archived' => false]);
+        $teacher->assignRole('teacher');
+        \Illuminate\Support\Facades\DB::table('teacher_offering')->insert(['user_id' => $teacher->id, 'offering_id' => $this->offering->id, 'principal' => 0]);
+        \Illuminate\Support\Facades\DB::table('teacher_assignments')->insert(['user_id' => $teacher->id, 'offering_id' => $this->offering->id, 'subject_id' => $other->id, 'is_class_teacher' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $this->term2->update(['start' => now()->subMonth(), 'end' => now()->addMonth()]);
+
+        $this->actingAs($teacher)->postJson(route('term-grid.save', $this->offering), [
+            'term' => $this->term2->id, 'month' => '2026-02', 'type' => 'Test',
+            'scores' => [$english->id => [$pupil => '']], 'cleared' => [$english->id => [$pupil => 1]],
+        ])->assertOk();
+
+        $this->assertSame(1, AssessmentScore::whereHas('assessment', fn ($q) => $q->where('subject_id', $english->id)->where('term_id', $this->term2->id))->where('user_id', $pupil)->where('score', 18)->count());
     }
 
     #[Test]

@@ -145,9 +145,12 @@ class TermResultController extends Controller
             'type' => 'nullable|in:Test,Exam',
             'scores' => 'array',
             'scores.*' => 'array',
-            'scores.*.*' => 'nullable|numeric|min:0|max:100',
+            // Each mark is judged by itself below, so one slip never holds up the rest.
+            'scores.*.*' => 'nullable|max:20',
             'absent' => 'array',
             'absent.*' => 'array',
+            'cleared' => 'array',
+            'cleared.*' => 'array',
             'max' => 'array',
             'max.*' => 'nullable|integer|min:1|max:100',
         ]);
@@ -160,7 +163,7 @@ class TermResultController extends Controller
         $period['label'] = ($period['month']['type'] ?? null)
             ? ($period['month']['label'] ?? $typeName)
             : trim(($period['month']['label'] ?? '').' '.$typeName);
-        $studentIds = $this->students($offering)->pluck('id')->all();
+        $students = $this->students($offering);
         $now = now()->toDateTimeString();
 
         // A subject teacher may only save their own subjects' columns.
@@ -184,12 +187,14 @@ class TermResultController extends Controller
 
             $column = $request->input("scores.{$subject->id}", []);
             $absentColumn = $absentFlags[$subject->id] ?? [];
+            $clearedColumn = $request->input("cleared.{$subject->id}", []);
 
             // An untouched column (another teacher's subject, left blank) must leave
             // no trace: creating an empty assessment for it would litter the term
             // and skew the stray-assessment detection.
             $hasAny = collect($column)->contains(fn ($v) => $v !== null && $v !== '')
-                || collect($absentColumn)->contains(fn ($v) => (int) $v === 1);
+                || collect($absentColumn)->contains(fn ($v) => (int) $v === 1)
+                || ($existing && $clearedColumn !== []);
             if (! $hasAny) {
                 continue;
             }
@@ -218,9 +223,39 @@ class TermResultController extends Controller
             } else {
                 $max = $requestedMax ?: $this->defaultMaxFor($period);
             }
-            $over = collect($column)->filter(fn ($v) => $v !== null && $v !== '' && (float) $v > $max);
-            if ($over->isNotEmpty()) {
-                $skipped[] = "{$subject->name} (marks above its maximum of {$max})";
+
+            $marks = [];
+            $clear = [];
+            $refused = [];
+            foreach ($students as $student) {
+                $raw = $column[$student->id] ?? '';
+                $raw = is_scalar($raw) ? trim((string) $raw) : '';
+                if ((int) ($absentColumn[$student->id] ?? 0) === 1) {
+                    // Absent stores a null score (the model's invariant); reports read it as 0%.
+                    $marks[$student->id] = ['score' => null, 'absent' => 1];
+                } elseif ($raw === '') {
+                    // Blank alone means "not entered here": the form posts every cell, so a
+                    // page opened before a colleague entered their marks is full of blanks.
+                    // Only a cell the teacher emptied on this page takes its mark away.
+                    if ((int) ($clearedColumn[$student->id] ?? 0) === 1) {
+                        $clear[] = $student->id;
+                    }
+                } elseif ($reason = $this->whyNotAMark($raw, $max)) {
+                    $refused[] = trim("{$student->first_name} {$student->last_name}").": {$reason}";
+                } else {
+                    $marks[$student->id] = ['score' => (int) $raw, 'absent' => 0];
+                }
+            }
+            if ($refused) {
+                $more = count($refused) - 3;
+                $skipped[] = "{$subject->name} (".implode(', ', array_slice($refused, 0, 3)).($more > 0 ? " and {$more} more" : '').')';
+            }
+
+            // An emptied column keeps its assessment: that is where its maximum lives.
+            if ($existing && $clear) {
+                $existing->scores()->whereIn('user_id', $clear)->delete();
+            }
+            if (! $marks) {
                 continue;
             }
 
@@ -229,20 +264,10 @@ class TermResultController extends Controller
                 // No scores yet: honouring the (re)chosen type is safe.
                 $existing->update(['assessment_type_id' => $type->id, 'name' => $period['label']]);
             }
-            foreach ($studentIds as $sid) {
-                $isAbsent = (int) ($absentColumn[$sid] ?? 0) === 1;
-                $raw = $column[$sid] ?? null;
-                if ($isAbsent) {
-                    // Absent stores a null score (the model's invariant); reports read it as 0%.
-                    [$score, $absent] = [null, 1];
-                } elseif ($raw !== null && $raw !== '') {
-                    [$score, $absent] = [(int) round($raw), 0];
-                } else {
-                    continue; // blank and not marked absent: not entered yet, leave any existing record be
-                }
+            foreach ($marks as $sid => $mark) {
                 DB::table('assessment_scores')->updateOrInsert(
                     ['assessment_id' => $exam->id, 'user_id' => $sid],
-                    ['score' => $score, 'absent' => $absent, 'updated_at' => $now, 'created_at' => $now],
+                    $mark + ['updated_at' => $now, 'created_at' => $now],
                 );
             }
         }
@@ -258,8 +283,18 @@ class TermResultController extends Controller
         // No success toast: the grid autosaves and shows its own Saved indicator,
         // so Done should feel like closing a notebook, not saving one.
         return $skipped
-            ? $redirect->with('error', 'Not saved for: '.implode('; ', $skipped).'. The other columns were saved.')
+            ? $redirect->with('error', 'Not saved: '.implode('; ', $skipped).'. Everything else is saved.')
             : $redirect;
+    }
+
+    /** Why this is not a mark out of $max, or null when it is one. Marks are whole numbers; nothing is rounded. */
+    private function whyNotAMark(string $raw, int $max): ?string
+    {
+        if (! preg_match('/^\d+$/', $raw)) {
+            return "{$raw} is not a whole mark";
+        }
+
+        return (int) $raw > $max ? "{$raw} is over {$max}" : null;
     }
 
     // ---- PDFs ---------------------------------------------------------------
