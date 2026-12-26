@@ -9,6 +9,9 @@ on:
   pull_request:
     branches: [main]
 
+# It reads the pull request text that comes with the event, and nothing in the repository.
+permissions: {}
+
 jobs:
   evidence:
     # The hands' branches: Elixir's under elixir/, the workbench's (a session on the
