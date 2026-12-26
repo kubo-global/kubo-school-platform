@@ -30,6 +30,7 @@ class BackupDownloadTest extends TestCase
     public function a_successful_dump_downloads_and_logs_success(): void
     {
         Carbon::setTestNow('2026-07-17 10:00:00');
+        config(['database.connections.mysql.port' => '3307']);
         Process::fake();
 
         // The controller checks the file the (faked) dump should have written.
@@ -42,7 +43,7 @@ class BackupDownloadTest extends TestCase
         $this->assertSame('application/gzip', $response->headers->get('content-type'));
         $this->assertStringContainsString('.sql.gz', $response->headers->get('content-disposition'));
 
-        Process::assertRan(fn ($process) => str_contains($process->command, 'mysqldump'));
+        Process::assertRan(fn ($process) => str_contains($process->command, 'mysqldump') && str_contains($process->command, "-P '3307'"));
         $this->assertDatabaseHas('backup_logs', ['status' => 'success', 'method' => 'manual', 'destination' => 'download', 'copy' => 'offsite']);
 
         Carbon::setTestNow();

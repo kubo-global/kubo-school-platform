@@ -28,6 +28,7 @@ class RestoreBackupTest extends TestCase
         config(['database.connections.restore_target' => [
             'driver' => 'mysql',
             'host' => '127.0.0.1',
+            'port' => '3307',
             'database' => 'kubo_restore_target',
             'username' => 'root',
             'password' => '',
@@ -63,7 +64,7 @@ class RestoreBackupTest extends TestCase
         $file = $this->tempBackup();
 
         $this->artisan('kubo:restore', ['file' => $file, '--connection' => $this->mysqlConnection(), '--dry-run' => true])
-            ->expectsOutputToContain('mysqldump')   // the pre-restore safety snapshot
+            ->expectsOutputToContain("mysqldump --comments -u 'root' -h '127.0.0.1' -P '3307'")   // the pre-restore safety snapshot
             ->expectsOutputToContain('gunzip -c')    // the restore import (gzipped backup)
             ->expectsOutputToContain('No changes made')
             ->assertExitCode(0);
