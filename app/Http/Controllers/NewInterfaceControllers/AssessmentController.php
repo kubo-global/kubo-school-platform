@@ -34,6 +34,19 @@ class AssessmentController extends Controller
     }
 
     /**
+     * Only who may enter marks for this class and subject gets to its form, changes it or
+     * deletes it. Assistant coordinators oversee every class, as in the marks grid.
+     */
+    private function assertMayEnter(Assessment $assessment): void
+    {
+        $user = Auth::user();
+        abort_unless(
+            $user->hasRole('assistant_coordinator') || $user->canEnterGradesFor((int) $assessment->offering_id, (int) $assessment->subject_id),
+            403, "You're not assigned to teach this subject in this class.",
+        );
+    }
+
+    /**
      * Step 1: Pick class, term, subject, name, max score.
      */
     public function create(Request $request, $typeId)
@@ -178,6 +191,8 @@ class AssessmentController extends Controller
      */
     public function scores(Assessment $assessment)
     {
+        $this->assertMayEnter($assessment);
+
         $students = Offering::find($assessment->offering_id)
             ->students()
             ->orderBy('first_name')
@@ -198,6 +213,7 @@ class AssessmentController extends Controller
      */
     public function saveScores(Request $request, Assessment $assessment)
     {
+        $this->assertMayEnter($assessment);
         $this->assertTermWritable($assessment->term);
 
         if (is_array($request->scores)) {
@@ -257,6 +273,7 @@ class AssessmentController extends Controller
      */
     public function finalize(Assessment $assessment)
     {
+        $this->assertMayEnter($assessment);
         $this->assertTermWritable($assessment->term);
         $assessment->update(['confirmed' => true]);
 
@@ -277,6 +294,7 @@ class AssessmentController extends Controller
      */
     public function destroy(Assessment $assessment)
     {
+        $this->assertMayEnter($assessment);
         $this->assertTermWritable($assessment->term);
         $assessment->delete();
         return redirect()->route('reporting.grades')

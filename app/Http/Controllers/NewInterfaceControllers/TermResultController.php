@@ -486,12 +486,20 @@ class TermResultController extends Controller
         ]);
     }
 
-    /** Demo reset: wipe this test's assessments and scores so it's empty again. */
+    /**
+     * Wipe one period of a class, to try things out. Never on a school's server, where
+     * the button is hidden too; elsewhere by the rules for entering marks.
+     */
     public function clearPeriod(Request $request, Offering $offering)
     {
+        abort_if(app()->environment('production'), 404);
+
         $offering->load('schoolyear');
         $period = $this->resolvePeriod($offering, $request);
         abort_unless($period['term'], 400);
+        $this->assertTermWritable($period['term'], $request->user());
+        $this->assertClassAccess($offering, $request->user());
+        abort_unless($this->editableSubjectIds($offering, $request->user()) === null, 403, 'You do not teach every subject in this class.');
 
         $examIds = $this->periodExams($offering, $period)->pluck('id');
         AssessmentScore::whereIn('assessment_id', $examIds)->delete();
