@@ -22,7 +22,7 @@ use KuboKolibri\Services\CurriculumInstaller;
 /**
  * Learn / exercises for the demo.
  *
- * Installs the real curriculum authored at The Swallow — the Gambia Lower Basic
+ * Installs the Gambia Lower Basic
  * mathematics skill graph and its Kolibri mappings (bundled in the kubo-kolibri
  * package as `gambia-mathematics`), covering Grade 1 to Grade 6 — and gives the
  * first class of a few grades a believable starting point so the pupil dashboard
@@ -34,7 +34,7 @@ use KuboKolibri\Services\CurriculumInstaller;
  * running Kolibri with this curriculum's channel imported and the pupils mapped
  * to Kolibri learners (the demo box has both; `demo:reset` re-provisions them).
  */
-class SwallowExercisesSeeder extends Seeder
+class DemoExercisesSeeder extends Seeder
 {
     private const CURRICULUM = 'gambia-mathematics';
 

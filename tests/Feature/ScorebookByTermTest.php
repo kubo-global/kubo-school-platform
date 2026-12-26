@@ -19,7 +19,7 @@ use Tests\TestCase;
 
 /**
  * The "By term" scorebook view, the per-school period mode, and the per-school
- * report-card routing (Albreda's WAEC card).
+ * report-card routing (the WAEC card).
  */
 class ScorebookByTermTest extends TestCase
 {

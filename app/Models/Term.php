@@ -62,7 +62,7 @@ class Term extends Model
     }
 
     /**
-     * The three scorebook buckets in tests mode (The Swallow): Test 1 lives in
+     * The three scorebook buckets in tests mode: Test 1 lives in
      * the term's first month, Test 2 in the second, the Exam in the last. The
      * scorebook's period dropdown and slot-based assessment creation both key
      * off these months, so they must stay in lockstep.

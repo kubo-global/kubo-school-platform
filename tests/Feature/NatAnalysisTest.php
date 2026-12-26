@@ -90,23 +90,23 @@ class NatAnalysisTest extends TestCase
     #[Test]
     public function it_computes_the_2024_grade_5_analysis(): void
     {
-        // The Swallow Lower Basic School, NAT 2024 Grade 5 (verified against WAEC printout).
+        // Fourteen pupils in four subjects, with the figures worked out by hand.
         $subjects = ['English', 'Mathematics', 'Science', 'Social & Environmental Studies'];
         $pupils = [
-            ['Foday', 'Badjie', 'm', [85, 82, 76, 74]],
-            ['Mansata', 'Badjie', 'f', [71, 62, 73, 72]],
-            ['Abdoulie', 'Ceesay', 'm', [75, 66, 71, 76]],
-            ['Fatoumatta', 'Drammeh', 'f', [89, 82, 76, 72]],
-            ['Fatoumatta', 'Dukureh', 'f', [78, 68, 58, 62]],
-            ['Kaddijatou', 'Dukureh', 'f', [85, 76, 69, 74]],
-            ['Kodou', 'Gaye', 'f', [75, 70, 67, 74]],
-            ['Awa', 'Gumaneh', 'f', [76, 62, 76, 68]],
-            ['Mariama', 'Jah', 'f', [64, 66, 56, 60]],
-            ['Fatou', 'Jarju', 'f', [76, 70, 67, 74]],
-            ['Modou', 'Joof', 'm', [78, 64, 67, 68]],
-            ['Kawsu', 'Marena', 'm', [53, 82, 71, 70]],
-            ['Joyce', 'Mensah', 'f', [78, 48, 67, 64]],
-            ['Fatou', 'Njie', 'f', [80, 74, 64, 74]],
+            ['Pupil', 'A', 'f', [89, 82, 76, 72]],
+            ['Pupil', 'B', 'm', [53, 82, 71, 70]],
+            ['Pupil', 'C', 'f', [80, 74, 64, 74]],
+            ['Pupil', 'D', 'f', [76, 62, 76, 68]],
+            ['Pupil', 'E', 'f', [76, 70, 67, 74]],
+            ['Pupil', 'F', 'f', [78, 68, 58, 62]],
+            ['Pupil', 'G', 'f', [78, 48, 67, 64]],
+            ['Pupil', 'H', 'f', [64, 66, 56, 60]],
+            ['Pupil', 'I', 'f', [71, 62, 73, 72]],
+            ['Pupil', 'J', 'm', [85, 82, 76, 74]],
+            ['Pupil', 'K', 'm', [78, 64, 67, 68]],
+            ['Pupil', 'L', 'f', [75, 70, 67, 74]],
+            ['Pupil', 'M', 'm', [75, 66, 71, 76]],
+            ['Pupil', 'N', 'f', [85, 76, 69, 74]],
         ];
 
         ['offering' => $offering, 'type' => $type] = $this->seedSitting('2024', 'Grade 5', $subjects, $pupils);
@@ -131,12 +131,12 @@ class NatAnalysisTest extends TestCase
         $this->assertSame(0, $this->group($breakdowns, 'Science', 'All')['mastery']);
         $this->assertSame(0, $this->group($breakdowns, 'Social & Environmental Studies', 'All')['mastery']);
 
-        // Pupil totals reconcile against the WAEC summary box: max 319, min 246.
+        // Pupil totals: max 319, min 246.
         $rows = $analysis->studentRows();
         $this->assertCount(14, $rows);
-        $this->assertSame(317, $rows->firstWhere('total', 317)['total']); // Foday Badjie 85+82+76+74
-        $this->assertSame(319, $rows->max('total'));                       // Drammeh Fatoumatta
-        $this->assertSame(246, $rows->min('total'));                       // Jah Mariama
+        $this->assertSame(317, $rows->firstWhere('total', 317)['total']);
+        $this->assertSame(319, $rows->max('total'));
+        $this->assertSame(246, $rows->min('total'));
         $this->assertSame(3975, $rows->sum('total'));                      // mean 283.9 ≈ 284
     }
 
@@ -146,10 +146,10 @@ class NatAnalysisTest extends TestCase
         // NAT 2025 Grade 3 — Int. Std is the only subject with fails (26 and 32).
         $subjects = ['English', 'Mathematics', 'Integrated Studies'];
         $pupils = [
-            ['Aisha', 'Conteh', 'f', [67, 48, 26]],   // Int. Std fail (26)
-            ['Muhammed', 'Jaw', 'm', [43, 42, 32]],   // Int. Std fail (32)
-            ['Maimuna', 'Baldeh', 'f', [94, 86, 84]],
-            ['Ali', 'Jarra', 'm', [96, 92, 96]],
+            ['Pupil', 'A', 'f', [67, 48, 26]],   // Int. Std fail (26)
+            ['Pupil', 'B', 'm', [43, 42, 32]],   // Int. Std fail (32)
+            ['Pupil', 'C', 'f', [94, 86, 84]],
+            ['Pupil', 'D', 'm', [96, 92, 96]],
         ];
 
         ['offering' => $offering, 'type' => $type] = $this->seedSitting('2025', 'Grade 3', $subjects, $pupils);
@@ -183,8 +183,8 @@ class NatAnalysisTest extends TestCase
     {
         $subjects = ['English', 'Mathematics', 'Integrated Studies'];
         $pupils = [
-            ['Aisha', 'Conteh', 'f', [67, 48, 26]],
-            ['Ali', 'Jarra', 'm', [96, 92, 96]],
+            ['Pupil', 'A', 'f', [67, 48, 26]],
+            ['Pupil', 'D', 'm', [96, 92, 96]],
             ['Absent', 'Pupil', 'm', [null, null, null]],
         ];
 
@@ -212,7 +212,7 @@ class NatAnalysisTest extends TestCase
         $kept = (new NatAnalysis($offering, $type))->studentRows()
             ->filter(fn ($r) => collect($r['scores'])->contains(fn ($v) => $v !== null))->values();
         $this->assertCount(1, $kept);
-        $this->assertSame(80, $kept->first()['total']); // the present pupil remains
+        $this->assertSame(80, $kept->first()['total']);
 
         $controller = new NatReportController();
         $this->assertStringStartsWith('%PDF', $controller->scores(\Illuminate\Http\Request::create('/', 'GET', ['hide_absent' => 1]), $offering->id)->getContent());

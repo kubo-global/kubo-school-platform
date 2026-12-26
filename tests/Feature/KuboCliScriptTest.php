@@ -52,16 +52,16 @@ class KuboCliScriptTest extends TestCase
     public static function lines(): array
     {
         return [
-            'a school' => [['status', 'al'], ['albreda']],
+            'a school' => [['status', 'ri'], ['riverside']],
             'a command' => [['stat'], ['status']],
             'a command with a space in the catalog, once' => [['support'], ['support']],
-            'every school' => [['deploy', ''], ['theswallow', 'albreda']],
-            'after a flag' => [['--json', 'status', 'al'], ['albreda']],
-            'after a flag with a value' => [['--year', '2025 - 2026', 'reports', 'albreda', 'c'], ['cards']],
+            'every school' => [['deploy', ''], ['lakeside', 'riverside']],
+            'after a flag' => [['--json', 'status', 'ri'], ['riverside']],
+            'after a flag with a value' => [['--year', '2025 - 2026', 'reports', 'riverside', 'c'], ['cards']],
             'a turn' => [['clients', '--turn', 'l'], ['left']],
-            'an action for the lab' => [['clients', 'albreda', 'do', 're'], ['restart']],
-            'an action for one client' => [['client', 'albreda', '4', 'do', 'id'], ['identify']],
-            'a flag' => [['deploy', 'albreda', '--y'], ['--yes', '--year']],
+            'an action for the lab' => [['clients', 'riverside', 'do', 're'], ['restart']],
+            'an action for one client' => [['client', 'riverside', '4', 'do', 'id'], ['identify']],
+            'a flag' => [['deploy', 'riverside', '--y'], ['--yes', '--year']],
             'no school after list' => [['list', ''], []],
             'an unknown command' => [['nope', ''], []],
             'a pattern is only text' => [['status', '*'], []],
@@ -83,8 +83,8 @@ class KuboCliScriptTest extends TestCase
     public function bash_completes_files_where_a_command_takes_one(): void
     {
         $dir = realpath(__DIR__.'/../../tools/kubo/examples');
-        $this->assertSame([$dir.'/teachers.csv'], $this->complete(['teachers', 'albreda', $dir.'/t']));
-        $this->assertSame(['remove'], $this->complete(['photo', 'albreda', 'rem']));
+        $this->assertSame([$dir.'/teachers.csv'], $this->complete(['teachers', 'riverside', $dir.'/t']));
+        $this->assertSame(['remove'], $this->complete(['photo', 'riverside', 'rem']));
     }
 
     /**
@@ -97,7 +97,7 @@ class KuboCliScriptTest extends TestCase
     {
         $kubo = realpath(__DIR__.'/../../tools/kubo/kubo');
         $list = tempnam(sys_get_temp_dir(), 'kubo');
-        file_put_contents($list, "theswallow kubo@one.example /srv/kubo\nalbreda kubo@two.example /srv/kubo\n");
+        file_put_contents($list, "lakeside kubo@one.example /srv/kubo\nriverside kubo@two.example /srv/kubo\n");
         $script = 'k="$1"; kubo() { "$BASH" "$k" "$@"; }; shift; eval "$(kubo completion bash)" || exit 1; '
             .'COMP_WORDS=(kubo "$@"); COMP_CWORD=$#; _kubo; for w in ${COMPREPLY[@]+"${COMPREPLY[@]}"}; do echo "$w"; done';
         $process = proc_open(

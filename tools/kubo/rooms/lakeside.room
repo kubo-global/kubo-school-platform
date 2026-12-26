@@ -1,4 +1,4 @@
-# The Swallow's computer lab, for `kubo clients theswallow`.
+# Lakeside's computer lab, for `kubo clients lakeside`.
 #
 # A room file draws a lab as seen from the back, the screen in front. Each line
 # of numbers is a row of tables, the front row first. Each word is one seat: a
@@ -13,7 +13,7 @@
 #              back on a side wall
 #   projector  ceiling, for one hanging from the ceiling in the middle
 
-name       The Swallow, computer lab
+name       Lakeside, computer lab
 door       back middle
 projector  ceiling
 
