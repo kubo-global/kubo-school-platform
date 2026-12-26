@@ -34,7 +34,7 @@ class BackupDownloadTest extends TestCase
 
         // The controller checks the file the (faked) dump should have written.
         $tempPath = $this->expectedTempPath();
-        file_put_contents($tempPath, str_repeat('x', 200));
+        file_put_contents($tempPath, gzencode("SELECT 1;\n-- Dump completed on 2026-07-17 10:00:00\n"));
 
         $response = $this->actingAs($this->systemAdmin)->get(route('backup.download'));
 
@@ -62,6 +62,27 @@ class BackupDownloadTest extends TestCase
         $response->assertRedirect(route('backup.index'));
         $response->assertSessionHas('error');
         $this->assertDatabaseHas('backup_logs', ['status' => 'failed', 'method' => 'manual', 'destination' => 'download']);
+        $this->assertFileDoesNotExist($this->expectedTempPath());
+
+        Carbon::setTestNow();
+    }
+
+    #[Test]
+    public function a_dump_that_stops_halfway_is_a_failure_even_on_exit_zero(): void
+    {
+        // `mysqldump | gzip` reports gzip's exit code: 0, with a well-formed file.
+        Carbon::setTestNow('2026-07-17 10:07:00');
+        Process::fake();
+        file_put_contents($this->expectedTempPath(), gzencode(str_repeat("INSERT INTO `users` VALUES (1);\n", 500)));
+
+        $response = $this->actingAs($this->systemAdmin)
+            ->from(route('backup.index'))
+            ->get(route('backup.download'));
+
+        $response->assertRedirect(route('backup.index'));
+        $response->assertSessionHas('error');
+        $this->assertDatabaseHas('backup_logs', ['status' => 'failed', 'destination' => 'download']);
+        $this->assertDatabaseMissing('backup_logs', ['status' => 'success']);
         $this->assertFileDoesNotExist($this->expectedTempPath());
 
         Carbon::setTestNow();

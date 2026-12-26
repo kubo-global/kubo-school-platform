@@ -83,7 +83,7 @@
         x-data="{
           // dirty: typed since the last autosave started. unsaved: not on the
           // server yet, which also covers an autosave that failed.
-          saving: false, savedAt: null, dirty: false, unsaved: false,
+          saving: false, savedAt: null, dirty: false, unsaved: false, problem: null, retry: null,
           init() {
             // Warn before leaving the grid only while marks are not saved yet.
             window.addEventListener('beforeunload', (e) => {
@@ -92,16 +92,30 @@
           },
           async autosave() {
             if (! this.dirty || this.saving) return;
+            clearTimeout(this.retry);
             this.dirty = false; this.saving = true;
             try {
               const res = await fetch(this.$root.action, {
                 method: 'POST', body: new FormData(this.$root),
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }, credentials: 'same-origin',
               });
+              if (res.status >= 500) throw new Error();
               if (res.ok) {
+                const refused = (await res.json()).not_saved;
+                this.problem = refused.length ? `Not saved: ${refused.join('; ')}.` : null;
                 this.savedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                if (! this.dirty) this.unsaved = false;
+                if (! this.dirty && ! refused.length) this.unsaved = false;
+              } else if (res.status === 401 || res.status === 419) {
+                this.problem = 'Not saved: you are signed out. Write down your last marks, then sign in again.';
+              } else if (res.status === 422) {
+                this.problem = 'Nothing is saved: every mark must be a number from 0 to 100.';
+              } else {
+                this.problem = `Not saved: ${(await res.json()).message || 'KUBO refused these marks'}`;
               }
+            } catch (e) {
+              // No connection, or a fault on the server: the marks are still here.
+              this.problem = 'Not saved yet. Trying again. Keep this page open.';
+              this.retry = setTimeout(() => { this.dirty = true; this.autosave(); }, 5000);
             } finally { this.saving = false; if (this.dirty) this.autosave(); }
           },
           // Demo helper: fill every non-absent cell with a plausible spread of
@@ -300,8 +314,9 @@
         <div class="h-20"></div>
         <div class="fixed inset-x-0 bottom-0 z-40 flex items-center justify-end gap-4 px-6 py-3 bg-white border-t border-gray-200">
           <span class="text-sm text-gray-500" aria-live="polite">
-            <span x-show="saving">Saving&hellip;</span>
-            <span x-show="! saving && savedAt" x-cloak>Saved &check; <span x-text="savedAt"></span></span>
+            <span x-show="saving && ! problem">Saving&hellip;</span>
+            <span x-show="problem" x-cloak x-text="problem" class="font-semibold text-red-700"></span>
+            <span x-show="! saving && ! problem && savedAt" x-cloak>Saved &check; <span x-text="savedAt"></span></span>
           </span>
           <button type="submit" title="Marks save automatically as you type; Done checks for warnings and returns to the results."
             class="px-5 py-2.5 text-sm font-semibold text-white rounded-lg bg-indigo-600 hover:bg-indigo-700">Done</button>

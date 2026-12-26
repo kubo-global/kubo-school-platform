@@ -14,10 +14,10 @@ class RestoreBackupTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function tempBackup(): string
+    private function tempBackup(string $content = "SELECT 1;\n-- Dump completed\n"): string
     {
         $path = sys_get_temp_dir().'/kubo-restore-test-'.uniqid().'.sql.gz';
-        file_put_contents($path, 'dummy');
+        file_put_contents($path, gzencode($content));
 
         return $path;
     }
@@ -66,6 +66,31 @@ class RestoreBackupTest extends TestCase
             ->expectsOutputToContain('mysqldump')   // the pre-restore safety snapshot
             ->expectsOutputToContain('gunzip -c')    // the restore import (gzipped backup)
             ->expectsOutputToContain('No changes made')
+            ->assertExitCode(0);
+
+        @unlink($file);
+    }
+
+    #[Test]
+    public function a_backup_that_is_cut_short_is_refused_before_anything_changes(): void
+    {
+        $file = $this->tempBackup("DROP TABLE `users`;\n");
+
+        $this->artisan('kubo:restore', ['file' => $file, '--connection' => $this->mysqlConnection(), '--force' => true])
+            ->expectsOutputToContain('Nothing was changed')
+            ->doesntExpectOutputToContain('safety snapshot')
+            ->assertExitCode(1);
+
+        @unlink($file);
+    }
+
+    #[Test]
+    public function the_only_backup_left_can_be_restored_even_when_it_is_cut_short(): void
+    {
+        $file = $this->tempBackup("DROP TABLE `users`;\n");
+
+        $this->artisan('kubo:restore', ['file' => $file, '--connection' => $this->mysqlConnection(), '--dry-run' => true, '--incomplete' => true])
+            ->expectsOutputToContain('gunzip -c')
             ->assertExitCode(0);
 
         @unlink($file);
