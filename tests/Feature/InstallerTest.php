@@ -50,7 +50,7 @@ class InstallerTest extends TestCase
         $this->freshInstance();
 
         $this->post(route('install.school.store'), [
-            'name' => 'The Swallow Center',
+            'name' => 'Lakeside Center',
             'country' => 'GM',
             'motto' => 'Learn and grow',
         ])->assertRedirect(route('install.structure'));
@@ -79,7 +79,7 @@ class InstallerTest extends TestCase
 
         $school = School::first();
         $this->assertNotNull($school);
-        $this->assertSame('The Swallow Center', $school->name);
+        $this->assertSame('Lakeside Center', $school->name);
 
         $year = Schoolyear::where('name', '2025-2026')->first();
         $this->assertNotNull($year);

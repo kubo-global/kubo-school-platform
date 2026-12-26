@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * The server KUBO runs on, by its hostname (rpi-kubo-albreda, ...).
+ * The server KUBO runs on, by its hostname (rpi-kubo-riverside, ...).
  *
  * Every preview's digest includes it, so a digest someone approved for one
  * school's server is refused on another's: the schools are separate installs

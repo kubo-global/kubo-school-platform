@@ -100,9 +100,9 @@ class KuboUpdateTest extends TestCase
     public function a_school_is_sent_to_deploy(): void
     {
         $this->release('1.1.0');
-        [$code, , $err] = $this->kubo('update', 'albreda');
+        [$code, , $err] = $this->kubo('update', 'riverside');
         $this->assertSame(2, $code);
-        $this->assertStringContainsString('next: kubo deploy albreda', $err);
+        $this->assertStringContainsString('next: kubo deploy riverside', $err);
         $this->assertSame("kubo 1.0.0\n", $this->kubo('version')[1]);
     }
 

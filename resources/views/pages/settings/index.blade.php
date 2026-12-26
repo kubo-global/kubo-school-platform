@@ -680,8 +680,8 @@
         <select name="term_card_layout" onchange="this.form.submit()" aria-label="Term card layout"
           class="px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-gray-900 focus:border-gray-900">
           <option value="default" @selected(($termCardLayout ?? 'default') === 'default')>Default</option>
-          <option value="albreda" @selected(($termCardLayout ?? 'default') === 'albreda')>Albreda (WAEC card)</option>
-          <option value="swallow" @selected(($termCardLayout ?? 'default') === 'swallow')>The Swallow (auto-filled report form)</option>
+          <option value="albreda" @selected(($termCardLayout ?? 'default') === 'albreda')>WAEC card</option>
+          <option value="swallow" @selected(($termCardLayout ?? 'default') === 'swallow')>Report form, filled in automatically</option>
         </select>
         <noscript><button type="submit" class="px-3 py-2 text-sm text-white bg-gray-800 rounded-md">Save</button></noscript>
       </form>

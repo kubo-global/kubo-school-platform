@@ -96,7 +96,7 @@ The school list, school files and class or teacher lists stay on your own machin
 - kubo starts by looking only. `kubo may` shows what it may do to each school on this computer, and `kubo may <school> small` or `all` allows more: `small` for the changes that ask for `y`, `all` also for the big ones, `roles` and `kubo ssh`. A preview is always allowed. Only a person at a terminal can allow more. It is kept in `~/.config/kubo/may` and prevents mistakes; it is not a lock.
 - A big change asks for the school's name instead of `y`: `deploy`, `setup`, `structure`, `rollover` and `import`. Before it asks, kubo says so when someone at the school saved marks or a register in the last 30 minutes: a deploy takes KUBO down for a moment, and the others change what teachers are looking at. It is a warning, you decide.
 - `deploy`, `structure`, `rollover` and `import` make a backup first, on the server and on this computer. If that fails, nothing is changed.
-- A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
+- A setting is a choice (`kubo set riverside term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set riverside backup_contact "Alpha, +220 ..."`, and `none` removes it.
 - `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. An update that fails goes back by itself; kubo says so, or says that KUBO is closed when going back failed too. After a power cut, `kubo status` shows an update that stopped halfway, and `kubo deploy` puts it right. The deploy leaves a receipt on the server.
 
 ## Is every school up?
@@ -118,14 +118,14 @@ The login page shows the school's own photo and crest, and the crest prints on t
 A school file can name both, by file name, next to it:
 
 ```json
-"school": { "name": "...", "country": "GM", "photo": "swallow.jpg", "logo": "crest.png" }
+"school": { "name": "...", "country": "GM", "photo": "school.jpg", "logo": "crest.png" }
 ```
 
 `kubo setup` copies them to the server with the school file. The preview names each by file name and sha256, so the one digest covers the images too, and each gets its own receipt.
 
 ## The shape of a running school
 
-`kubo structure <school> > albreda.json` writes the school's shape as one file: its grades, subjects, the classes of this school year with their subjects, teachers, principal teacher and subject teachers, the terms with their dates and locks, the periods of the day, the modules, the grade key of the reports, the weights of the assessment types, the staff statuses, the timetable of every class and the expected teaching hours per weekday. Change the file and run `kubo structure <school> albreda.json`. The preview lists every change in words, and only that preview is applied, with one receipt. An agent works the same way: export, change, preview, and wait for a yes.
+`kubo structure <school> > riverside.json` writes the school's shape as one file: its grades, subjects, the classes of this school year with their subjects, teachers, principal teacher and subject teachers, the terms with their dates and locks, the periods of the day, the modules, the grade key of the reports, the weights of the assessment types, the staff statuses, the timetable of every class and the expected teaching hours per weekday. Change the file and run `kubo structure <school> riverside.json`. The preview lists every change in words, and only that preview is applied, with one receipt. An agent works the same way: export, change, preview, and wait for a yes.
 
 - A part the file leaves out stays as it is, so a file with only `"modules"` changes only the modules. A part it has is the whole of it: a class missing from `"classes"` is removed.
 - Removing is refused wherever it would take something with it: a class with pupils, marks, lesson plans or attendance, a subject with marks, plans or topics, a grade with classes in any year. A period's timetable lessons go with it, and the preview says how many.
@@ -263,7 +263,7 @@ Each action previews first: which clients get it now and which when they next ch
 
 ### The room files
 
-kubo draws each lab from a room file: `rooms/<school>.room` next to kubo, or `~/.config/kubo/rooms/<school>.room`, which comes first. The labs of Albreda, Bakoteh and The Swallow are in `rooms/`, and `rooms/theswallow.room` explains the format. A room is drawn as seen from the back, one line per row of tables, the front row first: a client's number per seat, `P` for a projector standing on a table, `.` for a seat's width of floor and `,` for half of one. A blank line is a walkway; lines without one between them are tables standing against each other. `name`, `door` (its wall and where on it, such as `back middle`) and `projector ceiling` complete it. A line kubo cannot read is named with its number.
+kubo draws each lab from a room file: `rooms/<school>.room` next to kubo, or `~/.config/kubo/rooms/<school>.room`, which comes first. Three examples are in `rooms/`, and `rooms/lakeside.room` explains the format. A room is drawn as seen from the back, one line per row of tables, the front row first: a client's number per seat, `P` for a projector standing on a table, `.` for a seat's width of floor and `,` for half of one. A blank line is a walkway; lines without one between them are tables standing against each other. `name`, `door` (its wall and where on it, such as `back middle`) and `projector ceiling` complete it. A line kubo cannot read is named with its number.
 
 ### Until the clients check in
 
@@ -295,13 +295,13 @@ kubo keeps the same contract as the `bextrust` CLI, so an agent, or an app that 
 - kubo never asks without a terminal. A change previews and stops with exit 3. The answer holds the preview, its digest and `next`, the exact command to run once someone has said yes.
 - `--apply <digest>` carries out exactly that preview. kubo previews again first and refuses (exit 1) if the digest differs, and the server refuses too. `--yes` is for a person who has read the preview.
 - `--approval <ref>` puts the approval on the server's receipt, next to who applied it. With Bextrust, that is the ask a key holder said yes to.
-- A digest holds on one school's server only. Each preview names the server (`server: rpi-kubo-albreda`), and the digest covers it, so a yes for Albreda is refused on The Swallow.
+- A digest holds on one school's server only. Each preview names the server (`server: rpi-kubo-riverside`), and the digest covers it, so a yes for Riverside is refused on Lakeside.
 
 ```
-kubo set albreda backup_contact "Alpha, +220 ..." --json
-  exit 3: {"digest": "e6f8...", "preview": ["backup_contact: none -> Alpha, +220 ..."], "next": "kubo set albreda backup_contact 'Alpha, +220 ...' --apply e6f8..."}
+kubo set riverside backup_contact "Alpha, +220 ..." --json
+  exit 3: {"digest": "e6f8...", "preview": ["backup_contact: none -> Alpha, +220 ..."], "next": "kubo set riverside backup_contact 'Alpha, +220 ...' --apply e6f8..."}
 bextrust ask ...        a key holder says yes to that preview and digest
-kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <ask> --json
+kubo set riverside backup_contact "Alpha, +220 ..." --apply e6f8... --approval <ask> --json
   exit 0: {"done": true, "digest": "e6f8...", "approval": "<ask>", "lines": ["Applied: ... Receipt 12."]}
 ```
 
@@ -320,4 +320,4 @@ kubo set albreda backup_contact "Alpha, +220 ..." --apply e6f8... --approval <as
 
 Leaving (with "leave", q or ctrl-c) gives the terminal back as it was, with every answer of the visit printed into it, in order, to scroll back to and copy.
 
-A dot-matrix banner of the KUBO box heads the screen whenever the window is tall enough, turning while you choose and standing still above a command's output while it runs. It scales in as the menu opens. In a shorter window a single line takes its place. Commands with arguments (`kubo status bakoteh`) never show the menu or the banner and print as they always did. Without a terminal, or with `KUBO_PLAIN=1`, a bare `kubo` prints the usage. `kubo banner` plays the banner in the terminal itself until a key is pressed.
+A dot-matrix banner of the KUBO box heads the screen whenever the window is tall enough, turning while you choose and standing still above a command's output while it runs. It scales in as the menu opens. In a shorter window a single line takes its place. Commands with arguments (`kubo status hilltop`) never show the menu or the banner and print as they always did. Without a terminal, or with `KUBO_PLAIN=1`, a bare `kubo` prints the usage. `kubo banner` plays the banner in the terminal itself until a key is pressed.

@@ -1,4 +1,4 @@
-{{-- One pupil's report-book page, matching the Bakoteh-style booklet. Expects:
+{{-- One pupil's report-book page, laid out like the printed booklet. Expects:
      student, offering, schoolyear, subjects, rows, teacher, gradeKey, school, logo, empty. --}}
 <div class="header">
   <table>

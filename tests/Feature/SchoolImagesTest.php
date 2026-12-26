@@ -143,7 +143,7 @@ class SchoolImagesTest extends TestCase
         DB::table('model_has_roles')->delete();
         $file = "{$this->dir}/school.json";
         file_put_contents($file, json_encode([
-            'school' => ['name' => 'The Swallow', 'country' => 'GM'] + $school,
+            'school' => ['name' => 'Lakeside', 'country' => 'GM'] + $school,
             'year' => ['name' => '2026-2027', 'start' => '2026-09-14', 'end' => '2027-07-16'],
             'classes' => ['Grade 1' => 1],
             'admin' => ['first_name' => 'KUBO', 'last_name' => 'Admin'],
