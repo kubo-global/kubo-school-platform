@@ -9,6 +9,12 @@
 
 define('LARAVEL_START', microtime(true));
 
+// While deploy.sh swaps the PHP packages nothing below can run: the page that
+// says KUBO is being updated was made beforehand, and is shown from here.
+if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')) {
+    require $maintenance;
+}
+
 /*
 |--------------------------------------------------------------------------
 | Register The Auto Loader
