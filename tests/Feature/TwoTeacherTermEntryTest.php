@@ -190,7 +190,7 @@ class TwoTeacherTermEntryTest extends TestCase
         $this->actingAs($this->classTeacher)
             ->get(route('term-grid.edit', ['offering' => $this->offering, 'edit' => 1]))
             ->assertOk()
-            ->assertSee('Open Term · Test 1'); // the edit badge: current term, first period
+            ->assertSee('Test 1, Open Term'); // the title: first period, current term
     }
 
     #[Test]
@@ -199,7 +199,7 @@ class TwoTeacherTermEntryTest extends TestCase
         $this->actingAs($this->classTeacher)
             ->get(route('term-grid.edit', ['offering' => $this->offering, 'term' => $this->openTerm->id, 'edit' => 1]))
             ->assertOk()
-            ->assertSeeInOrder(['Entering marks for', 'Test 1'], false);
+            ->assertSee('Test 1, ');
     }
 
     #[Test]

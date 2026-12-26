@@ -114,6 +114,10 @@ everything a keyboard reaches. Do not remove it with
 A screen has at most one primary button. Errors appear under the field they belong to,
 in `red-700` with `role="alert"`, and the field gets `aria-invalid`.
 
+The mark book (`pages/scorebook/_mark-book`) is the exception: its fields are the cells of a
+table, so the reason stands in a small message right above the wrong cell and no row moves.
+Its styles are the `.markbook` rules in `app.css`.
+
 ## The check
 
 ```bash

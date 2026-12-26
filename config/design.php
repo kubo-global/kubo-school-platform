@@ -32,7 +32,7 @@ return [
         'see-through' => [
             'says' => 'A see-through white surface or field, whose contrast depends on what is behind it.',
             'pattern' => '~\b(bg-white/\d+|placeholder-white|border-white/\d+)~',
-            'baseline' => 3,
+            'baseline' => 2,
         ],
         'near-black' => [
             'says' => 'A near-black surface. The main action is brand blue (x-button).',
@@ -42,7 +42,7 @@ return [
         'small-text' => [
             'says' => 'Text under 14px (text-xs, text-[10px] and the like). The smallest text is text-sm (14px), body text is 16px.',
             'pattern' => '~\btext-(?:xs\b|\[(?:[0-9]|1[0-3])(?:\.\d+)?px\]|\[0?\.[0-8]\d*rem\])~',
-            'baseline' => 399,
+            'baseline' => 383,
         ],
         'off-palette' => [
             'says' => 'A colour family outside the KUBO palette (the brand tokens, indigo, gray, green, red, amber, pink).',
