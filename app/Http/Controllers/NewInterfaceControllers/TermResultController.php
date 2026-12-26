@@ -247,6 +247,12 @@ class TermResultController extends Controller
             }
         }
 
+        // The autosave stays on the grid and has to know what was refused. A
+        // redirect would look like a plain success to it.
+        if ($request->expectsJson()) {
+            return response()->json(['not_saved' => $skipped]);
+        }
+
         $redirect = redirect()->route('term-grid.report', $this->periodParams($offering, $period));
 
         // No success toast: the grid autosaves and shows its own Saved indicator,

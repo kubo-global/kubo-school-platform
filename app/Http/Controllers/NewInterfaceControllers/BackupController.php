@@ -8,6 +8,7 @@ use App\Models\School;
 use App\Models\SchoolConfig;
 use App\Operations\SchoolSettings;
 use App\Support\BackupStatus;
+use App\Support\DatabaseDump;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Process;
 
@@ -70,7 +71,7 @@ class BackupController extends Controller
         $passArg = $dbPass ? "-p" . escapeshellarg($dbPass) : '';
         $socketArg = $dbSocket ? "--socket=" . escapeshellarg($dbSocket) : '';
         $cmd = sprintf(
-            'mysqldump -u %s %s -h %s %s %s | gzip > %s 2>&1',
+            'mysqldump --comments -u %s %s -h %s %s %s | gzip > %s 2>&1',
             escapeshellarg($dbUser),
             $passArg,
             escapeshellarg($dbHost),
@@ -82,15 +83,15 @@ class BackupController extends Controller
         // Through the Process facade (not exec) so tests can fake the dump.
         $result = Process::run($cmd);
 
-        if (! $result->successful() || !file_exists($tempPath) || filesize($tempPath) < 100) {
-            BackupLog::recordFailure('manual', 'download', trim($result->errorOutput().' '.$result->output()) ?: 'mysqldump produced no usable file', auth()->id(), BackupLog::OFFSITE);
+        if (! $result->successful() || ! DatabaseDump::isComplete($tempPath)) {
+            BackupLog::recordFailure('manual', 'download', trim($result->errorOutput().' '.$result->output()) ?: 'mysqldump did not finish', auth()->id(), BackupLog::OFFSITE);
 
             // Clean up
             if (file_exists($tempPath)) {
                 unlink($tempPath);
             }
 
-            return back()->with('error', 'Backup failed. Check that MySQL is running.');
+            return back()->with('error', 'Backup failed: the copy is not complete. Check that MySQL is running and that the disk is not full, then try again.');
         }
 
         $size = filesize($tempPath);
