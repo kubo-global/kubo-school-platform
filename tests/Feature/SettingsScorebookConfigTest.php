@@ -10,7 +10,7 @@ use Tests\TestCase;
 /**
  * The scorebook period mode and term-card layout are plain Settings now, so a
  * headmaster can fix them from the browser — no server access needed (learned
- * the hard way when The Swallow sat on 'months' with the tunnel down).
+ * the hard way when a school sat on 'months' with the tunnel down).
  */
 class SettingsScorebookConfigTest extends TestCase
 {

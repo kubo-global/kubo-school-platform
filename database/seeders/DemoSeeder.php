@@ -66,15 +66,15 @@ class DemoSeeder extends Seeder
     private array $primarySubjects = ['English language', 'Mathematics', 'Integrated studies', 'Science', 'Social & Environmental Studies', 'French', 'Religious Knowledge', 'Physical Education'];
 
     /**
-     * Mark-added subjects the Swallow sheet adds to every grade class (see
-     * SwallowConfigSeeder, which runs after the scores are seeded). They get
+     * Mark-added subjects the result sheet adds to every grade class (see
+     * DemoConfigSeeder, which runs after the scores are seeded). They get
      * marks like the rest, or their columns stay empty on every result sheet.
      */
     private array $sheetSubjects = ['Phonics', 'Spelling and Dictation', 'Verbal Aptitude'];
 
     /**
      * The role picker's Teacher leads the first class of this grade. Grade 1,
-     * because SwallowExercisesSeeder gives that class its Learn progress, so the
+     * because DemoExercisesSeeder gives that class its Learn progress, so the
      * persona's Progress page has something to show.
      */
     private const DEMO_TEACHER_GRADE = 'Grade 1';
@@ -170,13 +170,13 @@ class DemoSeeder extends Seeder
         $this->command->info('Demo: health records…');
         $this->seedHealth();
         $this->command->info('Demo: academic config (subjects, grade key, hours)…');
-        $this->call(SwallowConfigSeeder::class);
+        $this->call(DemoConfigSeeder::class);
 
         // Learn: the skill graph and the Kolibri curriculum mapping. Pure DB, so it
         // seeds anywhere; launching an exercise additionally needs a Kolibri server
         // with these nodes imported (the demo box has them).
         $this->command->info('Demo: exercises and skills (Kolibri mapping)…');
-        $this->call(SwallowExercisesSeeder::class);
+        $this->call(DemoExercisesSeeder::class);
 
         $this->command->info('Demo: done.');
     }

@@ -12,16 +12,16 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The Swallow's academic configuration, applied on top of the DemoSeeder base:
+ * The demo school's academic configuration, applied on top of the DemoSeeder base:
  *   - subjects per grade band (Grade 1-3 vs 4-6), each Mark-added or Graded;
  *   - the A-F grade key, with different thresholds for Grade 1-3 and 4-6;
  *   - the expected instructional hours per weekday (5h15, Friday 3h30).
  *
  * Idempotent — safe to re-run. Runs at the end of DemoSeeder so `db:seed`
- * produces the full Swallow demo, and can also be run standalone:
- *   php artisan db:seed --class=Database\\Seeders\\SwallowConfigSeeder
+ * produces the full demo, and can also be run standalone:
+ *   php artisan db:seed --class=Database\\Seeders\\DemoConfigSeeder
  */
-class SwallowConfigSeeder extends Seeder
+class DemoConfigSeeder extends Seeder
 {
     /** Graded (letter grade, not summed) in both bands. */
     private array $graded = ['Religious Knowledge', 'Physical Education', 'Art and Craft', 'Health', 'Information Technology'];
@@ -45,13 +45,13 @@ class SwallowConfigSeeder extends Seeder
         $this->gradeKey($school);
         $this->expectedHours($school);
 
-        // The Swallow works per term (Test 1 / Test 2 / Exam); public schools stay on months.
+        // The demo works per term (Test 1 / Test 2 / Exam); public schools stay on months.
         SchoolConfig::updateOrCreate(
             ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::SCOREBOOK_PERIOD_MODE],
             ['value' => 'tests'],
         );
 
-        // And their auto-filled term card, so the demo prints what the school prints.
+        // And the term card that fills itself in.
         SchoolConfig::updateOrCreate(
             ['school_id' => $school->id, 'key' => \App\Models\SchoolConfig::TERM_CARD_LAYOUT],
             ['value' => 'swallow'],

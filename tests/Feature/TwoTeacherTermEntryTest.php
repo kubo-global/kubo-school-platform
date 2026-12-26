@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * The Swallow's real report-time flow, end to end: a class teacher enters the
+ * A school's report-time flow, end to end: a class teacher enters the
  * whole term in one sitting (switching Test 1 -> Test 2 -> Exam), the French
  * subject teacher logs in separately and enters French for the same periods —
  * in either order. One subject is taught with a single test + exam and must
@@ -55,7 +55,7 @@ class TwoTeacherTermEntryTest extends TestCase
         $this->school = School::first() ?? School::factory()->create();
         \App\Models\AssessmentType::factory()->test()->create(['school_id' => $this->school->id]);
         \App\Models\AssessmentType::factory()->exam()->create(['school_id' => $this->school->id]);
-        // The Swallow runs the scorebook in tests mode (Test 1 / Test 2 / Exam).
+        // This school runs the scorebook in tests mode (Test 1 / Test 2 / Exam).
         $this->school->configs()->updateOrCreate(['key' => 'scorebook_period_mode'], ['value' => 'tests']);
 
         $this->offering = Offering::factory()->create([
@@ -90,7 +90,7 @@ class TwoTeacherTermEntryTest extends TestCase
         $this->classTeacher = $this->teacher;
         DB::table('teacher_offering')->insert(['user_id' => $this->classTeacher->id, 'offering_id' => $this->offering->id, 'principal' => 1]);
 
-        // French teacher: only French, like Mamadou at The Swallow.
+        // French teacher: only French.
         $this->frenchTeacher = User::create(['first_name' => 'Mamadou', 'last_name' => 'Coly', 'password' => bcrypt('secret'), 'archived' => false]);
         $this->frenchTeacher->assignRole('teacher');
         DB::table('teacher_offering')->insert(['user_id' => $this->frenchTeacher->id, 'offering_id' => $this->offering->id, 'principal' => 0]);
