@@ -29,8 +29,8 @@ class ReportFiles
 
     /**
      * The one-page term-card template for this school. Per-school report format:
-     * schools keep their own layout (e.g. Albreda's WAEC card, The Swallow's
-     * auto-filled card). Default preserved.
+     * schools keep their own layout (a WAEC card, or a report
+     * form that fills itself in). Default preserved.
      */
     private function termCardView(): string
     {
@@ -148,7 +148,7 @@ class ReportFiles
             ];
         })->values()->all();
 
-        // Public schools mark out of 100 with a fail below 40; The Swallow reads its sheets without one.
+        // Public schools mark out of 100 with a fail below 40; tests mode has no fail mark.
         $passMark = $school?->config(SchoolConfig::SCOREBOOK_PERIOD_MODE, 'months') === 'tests' ? null : 40;
 
         $pdf = PDF::loadView('print.term-result-sheet', [

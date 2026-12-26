@@ -12,7 +12,7 @@ use Illuminate\Database\Seeder;
 /**
  * Seeds the Gambia NAT configuration (which grades sit it + their subjects) per
  * school year. The NAT is a census at Grades 3, 5 (and 8 in Upper Basic); a Lower
- * Basic school like The Swallow runs Grades 3 and 5. Idempotent.
+ * Basic school runs Grades 3 and 5. Idempotent.
  *
  * Subjects per grade follow the WAEC pattern: lower grades use a combined
  * "Integrated studies"; it splits into Science + S.E.S. higher up.

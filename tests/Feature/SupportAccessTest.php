@@ -74,16 +74,16 @@ class SupportAccessTest extends TestCase
     {
         // A real headmaster can hold system_admin (backups etc.); only the KUBO
         // Support identity is hidden, not everyone with the role. Regression: a
-        // Swallow headmaster vanished from the picker and could not sign in.
+        // headmaster vanished from the picker and could not sign in.
         $head = \App\Models\User::create([
-            'first_name' => 'Suwaibatou',
-            'last_name' => 'Bah',
+            'first_name' => 'Example',
+            'last_name' => 'Headmaster',
             'password' => bcrypt('secret'),
             'archived' => false,
         ]);
         $head->syncRoles(['headmaster', 'system_admin']);
 
-        $this->get(route('login'))->assertOk()->assertSee('Suwaibatou');
+        $this->get(route('login'))->assertOk()->assertSee('Example');
     }
 
     #[Test]
@@ -102,7 +102,7 @@ class SupportAccessTest extends TestCase
         $path = trim(\Illuminate\Support\Facades\Artisan::output());
         $user = User::where('first_name', 'KUBO')->where('last_name', 'Support')->first();
 
-        $this->get('http://albreda.kubo.global'.$path)->assertRedirect();
+        $this->get('http://riverside.kubo.global'.$path)->assertRedirect();
         $this->assertAuthenticatedAs($user);
     }
 
@@ -207,11 +207,11 @@ class SupportAccessTest extends TestCase
     #[Test]
     public function a_digest_from_another_server_or_made_up_gives_nothing(): void
     {
-        \App\Support\Server::fake('rpi-kubo-albreda');
-        $albreda = $this->previewDigest();
-        \App\Support\Server::fake('rpi-kubo-theswallow');
+        \App\Support\Server::fake('rpi-kubo-riverside');
+        $riverside = $this->previewDigest();
+        \App\Support\Server::fake('rpi-kubo-lakeside');
 
-        $this->artisan('kubo:support', ['--path' => true, '--apply' => true, '--digest' => $albreda])->assertFailed();
+        $this->artisan('kubo:support', ['--path' => true, '--apply' => true, '--digest' => $riverside])->assertFailed();
         $this->artisan('kubo:support', ['--path' => true, '--apply' => true, '--digest' => str_repeat('0', 64)])->assertFailed();
         $this->assertFalse(User::where('first_name', 'KUBO')->where('last_name', 'Support')->exists());
 

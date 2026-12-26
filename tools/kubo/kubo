@@ -2191,7 +2191,7 @@ cmd_ping() {
 # is. Telemetry only: never who uses it or what is on its screen. Its number belongs
 # to its place in the room, not to the hardware, so a swapped board or card keeps it.
 # A room file draws the lab (rooms/<school>.room next to kubo, or in
-# ~/.config/kubo/rooms); rooms/theswallow.room explains the format. Until the clients
+# ~/.config/kubo/rooms); rooms/lakeside.room explains the format. Until the clients
 # check in, --demo shows every screen with made-up clients.
 
 # The room file, drawn. part=room is the room file, part=data the clients' lines.
@@ -2665,7 +2665,7 @@ clients_open() {
     local nums
     case "$1" in ''|*[!A-Za-z0-9_.-]*) fail 2 "which school? (kubo list)" ;; esac
     SCHOOL="$1"
-    RFILE="$(room_file "$1")" || fail 1 "no room file for $1. Draw its lab in rooms/$1.room next to kubo, or in ~/.config/kubo/rooms/$1.room; rooms/theswallow.room shows how."
+    RFILE="$(room_file "$1")" || fail 1 "no room file for $1. Draw its lab in rooms/$1.room next to kubo, or in ~/.config/kubo/rooms/$1.room; rooms/lakeside.room shows how."
     nums="$(awk -v mode=numbers "$ROOM_AWK" part=room "$RFILE")"
     case "$nums" in ERR*) fail 1 "$RFILE ${nums#ERR }" ;; esac
     [ -n "$nums" ] || fail 1 "$RFILE has no clients."

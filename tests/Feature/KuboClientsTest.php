@@ -48,7 +48,7 @@ class KuboClientsTest extends TestCase
     #[Test]
     public function every_room_file_has_its_clients_numbered_from_one(): void
     {
-        $expected = ['albreda' => 26, 'bakoteh' => 51, 'theswallow' => 25];
+        $expected = ['hilltop' => 51, 'lakeside' => 25, 'riverside' => 26];
         $rooms = array_map(fn ($f) => basename($f, '.room'), glob(__DIR__.'/../../tools/kubo/rooms/*.room'));
         sort($rooms);
         $this->assertSame(array_keys($expected), $rooms);
@@ -68,17 +68,17 @@ class KuboClientsTest extends TestCase
     #[Test]
     public function tables_that_stand_together_share_a_border_in_every_turn(): void
     {
-        // At Albreda the table of 1 stands against the table of 6.
-        [$exit, $out] = $this->kubo('clients', 'albreda', '--demo');
+        // At Riverside the table of 1 stands against the table of 6.
+        [$exit, $out] = $this->kubo('clients', 'riverside', '--demo');
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('Albreda, computer lab, seen from the back', $out);
+        $this->assertStringContainsString('Riverside, computer lab, seen from the back', $out);
         $this->assertStringContainsString('┼───────┤', $out);
 
-        [, $left] = $this->kubo('clients', 'albreda', '--demo', '--turn', 'left');
+        [, $left] = $this->kubo('clients', 'riverside', '--demo', '--turn', 'left');
         $this->assertStringContainsString('turned left, the screen on the left', $left);
         $this->assertStringContainsString('└───────┼───────┤', $left);
 
-        [, $around] = $this->kubo('clients', 'albreda', '--demo', '--turn', 'around');
+        [, $around] = $this->kubo('clients', 'riverside', '--demo', '--turn', 'around');
         $this->assertStringContainsString('├───────┼', $around);
     }
 
@@ -99,46 +99,46 @@ class KuboClientsTest extends TestCase
     #[Test]
     public function an_action_previews_with_a_digest_and_made_up_clients_get_nothing(): void
     {
-        [$exit, $out] = $this->kubo('clients', 'theswallow', 'do', 'restart', '--demo', '--json');
+        [$exit, $out] = $this->kubo('clients', 'lakeside', 'do', 'restart', '--demo', '--json');
         $this->assertSame(3, $exit);
         $preview = json_decode($out, true);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $preview['digest']);
         $this->assertStringContainsString('--demo --apply '.$preview['digest'], $preview['next']);
-        $this->assertStringContainsString('Restart at The Swallow, computer lab, every client', $preview['preview'][0]);
+        $this->assertStringContainsString('Restart at Lakeside, computer lab, every client', $preview['preview'][0]);
 
-        [$exit, $out] = $this->kubo('clients', 'theswallow', 'do', 'restart', '--demo', '--json', '--apply', $preview['digest']);
+        [$exit, $out] = $this->kubo('clients', 'lakeside', 'do', 'restart', '--demo', '--json', '--apply', $preview['digest']);
         $this->assertSame(1, $exit);
         $this->assertStringContainsString('nothing was sent', json_decode($out, true)['error']);
 
-        [$exit] = $this->kubo('clients', 'theswallow', 'do', 'restart', '--demo', '--json', '--apply', str_repeat('0', 64));
+        [$exit] = $this->kubo('clients', 'lakeside', 'do', 'restart', '--demo', '--json', '--apply', str_repeat('0', 64));
         $this->assertSame(1, $exit);
     }
 
     #[Test]
     public function only_the_fixed_actions_are_sent(): void
     {
-        $this->assertSame(2, $this->kubo('clients', 'theswallow', 'do', 'rm', '--demo')[0]);
-        $this->assertSame(2, $this->kubo('clients', 'theswallow', 'do', 'homepage', 'kubo.local', '--demo')[0]);
-        $this->assertSame(2, $this->kubo('clients', 'theswallow', 'do', 'message', str_repeat('x', 201), '--demo')[0]);
-        $this->assertSame(2, $this->kubo('clients', 'theswallow', 'do', 'restart', 'now', '--demo')[0]);
+        $this->assertSame(2, $this->kubo('clients', 'lakeside', 'do', 'rm', '--demo')[0]);
+        $this->assertSame(2, $this->kubo('clients', 'lakeside', 'do', 'homepage', 'kubo.local', '--demo')[0]);
+        $this->assertSame(2, $this->kubo('clients', 'lakeside', 'do', 'message', str_repeat('x', 201), '--demo')[0]);
+        $this->assertSame(2, $this->kubo('clients', 'lakeside', 'do', 'restart', 'now', '--demo')[0]);
     }
 
     #[Test]
     public function one_client_by_its_number(): void
     {
-        [$exit, $out] = $this->kubo('client', 'albreda', '6', '--demo', '--json');
+        [$exit, $out] = $this->kubo('client', 'riverside', '6', '--demo', '--json');
         $this->assertSame(0, $exit);
         $this->assertSame(6, json_decode($out, true)['client']['number']);
 
-        [$exit, , $err] = $this->kubo('client', 'albreda', '27', '--demo');
+        [$exit, , $err] = $this->kubo('client', 'riverside', '27', '--demo');
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('there is no client 27 in Albreda, computer lab', $err);
+        $this->assertStringContainsString('there is no client 27 in Riverside, computer lab', $err);
     }
 
     #[Test]
     public function without_demo_the_clients_come_from_the_server(): void
     {
-        [$exit, , $err] = $this->kubo('clients', 'albreda');
+        [$exit, , $err] = $this->kubo('clients', 'riverside');
         $this->assertSame(1, $exit);
         $this->assertStringContainsString('no school list', $err);
     }

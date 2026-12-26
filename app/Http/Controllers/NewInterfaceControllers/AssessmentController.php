@@ -73,7 +73,7 @@ class AssessmentController extends Controller
             ))->values();
         }
 
-        // Tests-mode schools (The Swallow) work in fixed Test 1 / Test 2 / Exam
+        // Tests-mode schools work in fixed Test 1 / Test 2 / Exam
         // slots per subject per term. Free-typed names put marks in stray month
         // buckets, so the form offers the slots instead of a name field.
         $slots = (! $isTermLess && $this->testsMode())

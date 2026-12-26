@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * The Swallow term-card layout auto-fills the fields staff used to write by hand:
+ * The 'swallow' term-card layout auto-fills the fields staff used to write by hand:
  * position, average, class size, and the per-subject grade remark from the rubric.
  */
 class SwallowReportCardTest extends TestCase
