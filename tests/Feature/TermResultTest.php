@@ -116,6 +116,32 @@ class TermResultTest extends TestCase
     }
 
     #[Test]
+    public function the_autosave_is_told_which_columns_were_refused(): void
+    {
+        // The autosave stays on the grid. Before, it followed the redirect and
+        // showed "Saved" for a column the server had left out.
+        [$english, $other] = $this->offering->subjects($this->term2)->get()->take(2)->values()->all();
+        $pupil = Enrollment::where('offering_id', $this->offering->id)->value('user_id');
+
+        $this->actingAs($this->head)->postJson(route('term-grid.save', $this->offering), [
+            'term' => $this->term2->id, 'month' => '2026-02', 'type' => 'Test',
+            'max' => [$english->id => 25],
+            'scores' => [$english->id => [$pupil => 72], $other->id => [$pupil => 20]],
+        ])->assertOk()->assertExactJson(['not_saved' => ["{$english->name} (marks above its maximum of 25)"]]);
+
+        // The other column is saved all the same.
+        $saved = Assessment::where('term_id', $this->term2->id)->whereMonth('date', 2)->pluck('id', 'subject_id');
+        $this->assertArrayNotHasKey($english->id, $saved->all());
+        $this->assertEquals(20, AssessmentScore::where('assessment_id', $saved[$other->id])->where('user_id', $pupil)->value('score'));
+    }
+
+    #[Test]
+    public function the_autosave_of_a_signed_out_teacher_is_refused_and_not_redirected(): void
+    {
+        $this->postJson(route('term-grid.save', $this->offering), [])->assertUnauthorized();
+    }
+
+    #[Test]
     public function a_pupil_absent_earlier_can_be_marked_later(): void
     {
         $english = Subject::where('name', 'English language')->firstOrFail();

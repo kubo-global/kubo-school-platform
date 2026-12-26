@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\DatabaseDump;
 use Illuminate\Console\Command;
 
 /**
@@ -17,6 +18,7 @@ class RestoreBackup extends Command
         {file : Path to a .sql.gz (or .sql) backup file}
         {--connection= : DB connection to restore into (defaults to the app default)}
         {--force : Skip the confirmation prompt}
+        {--incomplete : Restore a file that is cut short or was not made by mysqldump}
         {--no-snapshot : Skip the pre-restore safety snapshot}
         {--dry-run : Show what would happen without changing anything}';
 
@@ -35,6 +37,15 @@ class RestoreBackup extends Command
         $cfg = config("database.connections.{$connection}");
         if (! $cfg || ($cfg['driver'] ?? null) !== 'mysql') {
             $this->error("Connection '{$connection}' is not a MySQL connection.");
+
+            return self::FAILURE;
+        }
+
+        // Before anything changes: a file that stops halfway would replace the
+        // school's data with part of it, and still report success.
+        if (! DatabaseDump::isComplete($file) && ! $this->option('incomplete')) {
+            $this->error('This backup is not complete: its closing line is missing. Nothing was changed.');
+            $this->line('Use another backup. If this is the only one, --incomplete restores what is in it.');
 
             return self::FAILURE;
         }
@@ -61,12 +72,12 @@ class RestoreBackup extends Command
 
         // 1) Safety snapshot — so the restore itself can be undone.
         if ($snapshotPath) {
-            $dumpCmd = sprintf('mysqldump %s | gzip > %s 2>&1', $this->connArgs($cfg), escapeshellarg($snapshotPath));
+            $dumpCmd = sprintf('mysqldump --comments %s | gzip > %s 2>&1', $this->connArgs($cfg), escapeshellarg($snapshotPath));
             if ($dryRun) {
                 $this->line('[dry-run] snapshot: '.$dumpCmd);
             } else {
                 exec($dumpCmd, $out, $code);
-                if ($code !== 0 || ! is_file($snapshotPath) || filesize($snapshotPath) < 100) {
+                if ($code !== 0 || ! DatabaseDump::isComplete($snapshotPath)) {
                     $this->error('Safety snapshot failed; aborting before any changes were made.');
 
                     return self::FAILURE;

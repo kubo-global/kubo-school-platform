@@ -71,8 +71,45 @@ test.describe('Marks grid', () => {
     await page.locator(cells).first().fill('7');
     await page.waitForResponse((res) => res.request().method() === 'POST' && res.status() === 500);
 
-    await expect(page.getByText('Saved')).toBeHidden();
+    await expect(page.getByText(/^Not saved yet/)).toBeVisible();
+    await expect(page.getByText(/^Saved/)).toBeHidden();
     expect(await asksBeforeLeaving(page)).toBe(true);
+  });
+
+  test('a refused column is named and keeps the warning on', async ({ page }) => {
+    await openGrid(page);
+    const cell = page.locator(cells).first();
+    const max = Number(await cell.getAttribute('max'));
+    expect(max).toBeLessThan(100);
+
+    await cell.fill(String(max + 1));
+    await expect(page.getByText(/^Not saved: .*above its maximum/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/^Saved/)).toBeHidden();
+    expect(await asksBeforeLeaving(page)).toBe(true);
+
+    await cell.fill(String(max));
+    await expect(page.getByText(/^Not saved/)).toBeHidden({ timeout: 10_000 });
+    expect(await asksBeforeLeaving(page)).toBe(false);
+  });
+
+  test('a lost connection is shown, and the marks are saved when it is back', async ({ page, context }) => {
+    await openGrid(page);
+    const cell = page.locator(cells).first();
+    await cell.fill('7');
+    await expect(page.getByText(/^Saved/)).toBeVisible({ timeout: 10_000 });
+
+    await context.setOffline(true);
+    await cell.fill('9');
+    await expect(page.getByText(/^Not saved yet/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/^Saved/)).toBeHidden();
+    expect(await asksBeforeLeaving(page)).toBe(true);
+
+    // Nobody types: it has to come back by itself.
+    await context.setOffline(false);
+    await expect(page.getByText(/^Saved/)).toBeVisible({ timeout: 15_000 });
+    expect(await asksBeforeLeaving(page)).toBe(false);
+    await page.reload();
+    await expect(page.locator(cells).first()).toHaveValue('9');
   });
 
   test('arrow keys and Enter move between cells', async ({ page }) => {

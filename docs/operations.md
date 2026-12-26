@@ -62,12 +62,14 @@ php artisan kubo:restore /media/usb/kubo-2026-06-25-120000.sql.gz
 
 It writes a **safety snapshot** of the current database to `storage/app/pre-restore-*.sql.gz`
 first (so the restore is itself reversible), asks for confirmation, then imports the backup.
+Before anything else it checks that the backup is whole, and stops when it is not.
 
 | Flag | Effect |
 |---|---|
 | `--dry-run` | Print the plan, change nothing |
 | `--force` | Skip the confirmation prompt (for scripts) |
 | `--no-snapshot` | Skip the pre-restore safety snapshot |
+| `--incomplete` | Restore a file without the closing line of `mysqldump`: one that was cut short, or made by another program |
 | `--connection=` | Target a specific DB connection |
 
 ## Servicing access
