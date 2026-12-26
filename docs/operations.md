@@ -146,12 +146,29 @@ bextrust protocol verify --writes -- php artisan bextrust
 ## Updating a deployed server
 
 ```bash
-php artisan kubo:restore --dry-run …   # (optional) confirm you have a good recent backup first
-git pull
-composer install --no-dev --optimize-autoloader
-npm ci && npm run build
-php artisan migrate --force
-php artisan config:cache && php artisan route:cache && php artisan view:cache
+./deploy.sh          # as the app user, in the app directory
+./deploy.sh --back   # only undo an update that stopped halfway
 ```
 
-Always take a fresh backup **before** updating.
+An update finishes or goes back:
+
+1. While KUBO is open, it downloads the new version and copies the PHP packages.
+2. KUBO closes and shows that it is being updated. The data is copied.
+3. The code, the packages and the database are updated, and KUBO opens.
+
+| What happens | What you get |
+|---|---|
+| A step fails, or your connection drops | Code, packages and data are as before the update, and KUBO is open. Exit code 1 or higher, but not 3. |
+| Going back fails too | KUBO stays closed, because a half updated KUBO can damage marks. Exit code 3. The data from before is in `storage/app/deploy/before.sql.gz`. |
+| The power goes during the update | KUBO is closed. Run `./deploy.sh` again, or `./deploy.sh --back`. `kubo status` shows it too. |
+
+To go back without anyone there after a power cut, add this to the crontab of the app user:
+
+```
+@reboot cd /path/to/kubo && ./deploy.sh --back
+```
+
+It needs about as much free space as the `vendor` folder and one backup. This copy is only
+for the update itself and is removed afterwards, so still make a backup **before** updating.
+`kubo deploy` does that for you.
+

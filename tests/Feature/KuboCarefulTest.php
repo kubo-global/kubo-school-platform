@@ -26,7 +26,7 @@ class KuboCarefulTest extends TestCase
         file_put_contents($this->home.'/list.csv', "Sam,Example\n");
         file_put_contents($this->home.'/bin/ssh', <<<'SH'
             #!/bin/bash
-            case "$*" in *" true") exit 0 ;; *"./deploy.sh"*) echo deploy >>"$HOME/ran"; exit 0 ;; esac
+            case "$*" in *" true") exit 0 ;; *"./deploy.sh"*) echo deploy >>"$HOME/ran"; exit "$(cat "$HOME/deploy-exit" 2>/dev/null || echo 0)" ;; esac
             script="$(cat)"
             did() { echo "$1" >>"$HOME/ran"; }
             case "$script" in
@@ -54,6 +54,17 @@ class KuboCarefulTest extends TestCase
     protected function tearDown(): void
     {
         exec('rm -rf '.escapeshellarg($this->home));
+    }
+
+    #[Test]
+    public function an_update_that_failed_says_whether_the_school_can_work(): void
+    {
+        foreach (['1' => 'did not go through', '3' => 'is CLOSED', '255' => 'the connection dropped'] as $exit => $says) {
+            file_put_contents($this->home.'/deploy-exit', (string) $exit);
+            [$code, $out] = $this->kubo("one\n", 'deploy', 'one');
+            $this->assertNotSame(0, $code);
+            $this->assertStringContainsString($says, $out);
+        }
     }
 
     /** @return array<string, array{list<string>, list<string>}> the command, and what the server is asked after the name is typed */

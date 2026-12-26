@@ -235,7 +235,10 @@ Then, as the app user (e.g. `kubo`) from the app directory:
 ./deploy.sh some-branch  # deploy a specific branch
 ```
 
-It puts the site in maintenance mode for the switch and always lifts it again, even on error.
+An update finishes or goes back. The site closes for the switch; when a step fails, the code,
+the PHP packages and the data from before are put back and the site opens again. If that fails
+too, it stays closed. After a power cut, run `./deploy.sh` again: it first goes back
+(`./deploy.sh --back` does only that). See the [operations guide](docs/operations.md#updating-a-deployed-server).
 `git reset --hard` means the server tracks `origin` exactly, so local drift (e.g. stale built
 assets) never blocks a pull. The app user needs passwordless `sudo systemctl reload …` for
 php-fpm and nginx.
