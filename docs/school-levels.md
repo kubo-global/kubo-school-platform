@@ -1,8 +1,7 @@
-# KUBO school levels and national assessments (groundwork)
+# School levels beyond Lower Basic
 
-Status: design note (not built). Purpose: make sure the NAT / scorebook work does not
-corner KUBO into "Lower Basic only", so Upper Basic and Senior Secondary can be
-activated later for schools that run them. The Swallow itself stays Lower Basic.
+**Not built yet.** KUBO supports Nursery and Grades 1 to 6 (Lower Basic). This note says what
+Upper Basic and Senior Secondary schools would need.
 
 ## The Gambia structure (6-3-3-4)
 
@@ -23,7 +22,7 @@ KUBO today seeds Nursery + Grades 1-6 (Lower Basic). To generalise:
 - Grades 7-12 join the grade set.
 - A school has a set of **activated levels** (Lower Basic / Upper Basic / Senior
   Secondary). Activating a level makes its grades, subjects and exams available to that
-  school. The Swallow activates Lower Basic only; a basic-cycle or senior school activates
+  school. A lower basic school activates one level; a basic-cycle or senior school activates
   more.
 
 ## National exams are one concept, configured per (school, year, grade)
@@ -35,7 +34,7 @@ grade)": a yearly map of grade -> subjects + max. They differ only in role:
 - **GABECE** - terminal at Grade 9.
 - **WASSCE** - terminal at Grade 12, with subject tracks.
 
-The `NatConfig` / `NatConfigSubject` model built on the scorebook-redesign branch is the
+The `NatConfig` / `NatConfigSubject` model (see [NAT](nat.md)) is the
 first instance of this shape (per-year, per-grade subject set + max, carried forward on
 rollover). GABECE/WASSCE would reuse the same shape (or a shared `assessment_config`),
 plus a notion of "terminal/certificate" vs "census" and, for WASSCE, tracks.

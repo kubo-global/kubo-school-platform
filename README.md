@@ -52,11 +52,11 @@ on-device with DomPDF — no internet involved.
   mode** (Test 1, Test 2 and the Exam per term, on fixed scales — tests out of 25, the
   exam out of 75). One grid per period with a pinned header and autosave moments after
   each change; every pupil gets a score *or* an explicit absent mark, and untouched
-  subjects are visibly "not started". See [docs/scorebook-redesign.md](docs/scorebook-redesign.md).
+  subjects are visibly "not started". See [docs/scorebook.md](docs/scorebook.md).
 - **Class positions** — pupils ranked by term total (ties share a place); the same total
   drives the report's Position column. Subjects can be flagged **"does not count toward
   total"** so Arts or P.E. stay on the report without affecting the ranking. See
-  [docs/report-book-design.md](docs/report-book-design.md).
+  [docs/reports.md](docs/reports.md).
 - **Prepare reports** — the report-time screen: pupils listed in rank order, and per pupil
   staff type the conduct and general remark (autosaved), which then print on the card
   instead of a hand-written blank. Warns when a subject has marks in one column but not
@@ -68,14 +68,14 @@ on-device with DomPDF — no internet involved.
   into the ministry summary above.
 - **Timetables** — a weekly per-class grid (subject + optional teacher per slot) on a
   school-wide period structure, with multi-period blocks, a read-only view with an *Edit*
-  toggle, and a stacked day view on phones. See [docs/timetables-design.md](docs/timetables-design.md).
+  toggle, and a stacked day view on phones. See [docs/timetables.md](docs/timetables.md).
 - **Instructional hours** — per class and month, teachers log Actual and Lost hours per day;
   Expected hours are computed from the timetable, so only the deviation needs typing.
 - **National Assessment Test** — first-class support for The Gambia's WAEC census (Grades 3,
   5, 8). Term-less and kept separate from the everyday scorebook; which grades sit it, in
   which subjects, out of what maximum is configurable per school year and carried forward on
   rollover. Mastery/fail thresholds come from the school's grading scale; absentees are
-  excluded from statistics. See [docs/nat-analysis-design.md](docs/nat-analysis-design.md).
+  excluded from statistics. See [docs/nat.md](docs/nat.md).
 - **Health records** — per-visit observations (height, weight, condition, worm treatment)
   plus once-and-done milestones (vaccines, first menstruation) that the visit form only asks
   once. Includes wound-care cases, incident logging with follow-ups (medication given,
@@ -128,8 +128,9 @@ a user can hold multiple roles. The full model is documented in
 | `teacher` | Class teachers and subject teachers | Manage students in their assigned classes, enter scores, take attendance, log hours, write lesson plans, run reports. |
 | `caregiver` | Health staff | Read and write health records for any student. No access to academic data. |
 | `headmaster` | The school principal | Read everything academic, full edit rights, signs off lesson plans as coordinator. |
-| `assistant_coordinator` | Sub-coordinator | Read all lesson plans and sign off their remarks field only. |
-| `admin` | Whoever runs deployments / IT | User management, roles, rollover, backups, settings. |
+| `assistant_coordinator` | Sub-coordinator | Oversee every class (marks, reports, timetables) and sign off lesson plans before the headmaster. |
+| `admin` | The school office | Pupils, staff accounts, school structure, reports and settings. |
+| `system_admin` | Whoever looks after the server | Backups, school-year rollover, settings and the permission matrix. Until a school has one, the headmaster does the backups and the rollover. |
 
 Worth knowing:
 
@@ -168,7 +169,7 @@ valid); re-sync them on major Laravel/Livewire upgrades. When changing UI, sanit
 
 ## Tech stack
 
-Laravel 13 (PHP 8.3+) · Livewire 3 · Alpine.js · Vue 3 · Tailwind CSS v4 · MySQL (SQLite
+Laravel 13 (PHP 8.3+) · Livewire 3 · Alpine.js · Tailwind CSS v4 · MySQL (SQLite
 in-memory for tests) · DomPDF.
 
 ## Development
@@ -272,15 +273,17 @@ imports. Flags: `--dry-run`, `--force`, `--no-snapshot`, `--connection=`.
 
 | Doc | What it covers |
 |---|---|
-| [docs/operations.md](docs/operations.md) | Deploying to a device, backups, restore, routine maintenance |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes |
-| [SPEC.md](SPEC.md) | Full platform specification extracted from the codebase |
-| [docs/access-model.md](docs/access-model.md) | Modules, roles & permissions in detail |
-| [docs/scorebook-redesign.md](docs/scorebook-redesign.md) | Scorebook flow and score-entry rules |
-| [docs/report-book-design.md](docs/report-book-design.md) | Report book, positions & the term total |
-| [docs/timetables-design.md](docs/timetables-design.md) | Periods, lessons and the timetable grid |
-| [docs/nat-analysis-design.md](docs/nat-analysis-design.md) | NAT scores & analysis deliverables |
-| [docs/kubo-school-levels.md](docs/kubo-school-levels.md) | Groundwork for school levels beyond lower basic *(not built)* |
+| [Operations](docs/operations.md) | Setting up a device, updates, backups, restore, maintenance |
+| [Working safely](docs/working-safely.md) | Looking after a school's server without breaking anything |
+| [The `kubo` command](tools/kubo/README.md) | Looking after the school servers from your own computer |
+| [Modules, roles and permissions](docs/access-model.md) | Who can do what, and how a school changes it |
+| [Scorebook](docs/scorebook.md) | Entering marks, periods and closed terms |
+| [Reports, totals and positions](docs/reports.md) | The term report, the report book and the ranking |
+| [Timetables](docs/timetables.md) | Periods and lessons |
+| [National Assessment Test](docs/nat.md) | Setting up the NAT, and how its results are counted |
+| [Design system](docs/design-system.md) | Colours, text, components and accessibility |
+| [Proposals for Learning Equality](docs/learning-equality-proposals.md) | What would make it easier to build on Kolibri |
+| [School levels](docs/school-levels.md) | What schools beyond Lower Basic would need *(not built)* |
 
 ## License
 
