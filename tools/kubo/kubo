@@ -473,7 +473,13 @@ EOF
 
 # --- status --------------------------------------------------------------------
 
-STATUS_SCRIPT='
+# On the server: did an update stop halfway? Not when deploy.sh is still at work.
+HALF='
+half() { { [ -f storage/app/deploy/from ] || [ -f storage/app/deploy/done ]; } && flock -n storage/app/deploy.lock true; }
+'
+
+STATUS_SCRIPT="$HALF"'
+half && echo "update:    STOPPED HALFWAY, KUBO is closed. kubo deploy puts it right."
 echo "version:   $(git log -1 --format="%h %cs %s")"
 echo "origin:    $(git remote get-url origin)"
 if err=$(GIT_TERMINAL_PROMPT=0 timeout 90 git fetch -q origin 2>&1); then
@@ -642,12 +648,16 @@ cmd_wifi() {
 
 # --- deploy --------------------------------------------------------------------
 
-PREVIEW_SCRIPT='
+PREVIEW_SCRIPT="$HALF"'
 err=$(GIT_TERMINAL_PROMPT=0 timeout 120 git fetch -q origin 2>&1) || { echo "could not fetch from GitHub:" >&2; printf "%s\n" "$err" | tail -6 | sed "s/^/  /" >&2; exit 1; }
 now=$(git rev-parse --short HEAD); new=$(git rev-parse --short origin/main)
 echo "now:  $(git log -1 --format="%h %cs %s" HEAD)"
 echo "main: $(git log -1 --format="%h %cs %s" origin/main)"
-if [ "$now" = "$new" ]; then echo "UP-TO-DATE"; exit 0; fi
+half=""
+if half; then
+    half=$(cat storage/app/deploy/from storage/app/deploy/done 2>/dev/null)
+    echo; echo "The last update stopped halfway and KUBO is closed. deploy.sh first puts back what was there before."
+elif [ "$now" = "$new" ]; then echo "UP-TO-DATE"; exit 0; fi
 echo
 n=$(git rev-list --count --no-merges HEAD..origin/main)
 echo "Changes ($n commit$([ "$n" = 1 ] || echo s)):"
@@ -669,7 +679,7 @@ fi
 # The digest covers this server, the commit it is on, the commit to deploy and
 # what deploy.sh would discard: a yes holds for exactly this deploy here.
 echo "server: $(hostname)"
-echo "digest: $(printf "kubo-deploy\n%s\n%s\n%s\n%s\n" "$(hostname)" "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$dirty" | sha256sum | cut -d" " -f1)"
+echo "digest: $(printf "kubo-deploy\n%s\n%s\n%s\n%s\n" "$(hostname)" "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$dirty${half:+ half $half}" | sha256sum | cut -d" " -f1)"
 echo "TARGET $new $(git rev-parse origin/main)"
 '
 
@@ -699,12 +709,19 @@ cmd_deploy() {
 
     backup
     head_ "Running deploy.sh"
+    local rc=0
     # With a terminal, so sudo can ask for the password to reload php-fpm.
     if [ -n "$JSON" ]; then
-        ssh $SSH_OPTS "$TARGET" "cd '$APP' && ./deploy.sh main $full" >&2 || die "deploy.sh failed. The site was brought back up; the backup is above."
+        ssh $SSH_OPTS "$TARGET" "cd '$APP' && ./deploy.sh main $full" >&2 || rc=$?
     else
-        ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main $full" || die "deploy.sh failed. The site was brought back up; the backup is above."
+        ssh $SSH_OPTS -t "$TARGET" "cd '$APP' && ./deploy.sh main $full" || rc=$?
     fi
+    case "$rc" in
+        0) ;;
+        3) die "the update failed and KUBO at $SCHOOL is CLOSED. What to do is above, and so is the backup." ;;
+        255) die "the connection dropped during the update. The server goes back or finishes by itself. Look in a few minutes: kubo status $SCHOOL" ;;
+        *) die "the update did not go through. What happened is above, and so is the backup." ;;
+    esac
 
     head_ "Check"
     out="$(remote '
@@ -1100,7 +1117,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.29.0"
+KUBO_VERSION="0.30.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots

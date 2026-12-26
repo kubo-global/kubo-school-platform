@@ -97,7 +97,7 @@ The school list, school files and class or teacher lists stay on your own machin
 - A big change asks for the school's name instead of `y`: `deploy`, `setup`, `structure`, `rollover` and `import`. Before it asks, kubo says so when someone at the school saved marks or a register in the last 30 minutes: a deploy takes KUBO down for a moment, and the others change what teachers are looking at. It is a warning, you decide.
 - `deploy`, `structure`, `rollover` and `import` make a backup first, on the server and on this computer. If that fails, nothing is changed.
 - A setting is a choice (`kubo set albreda term_mark exam`) or a text, such as whom the school calls when a backup is late: `kubo set albreda backup_contact "Alpha, +220 ..."`, and `none` removes it.
-- `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. The deploy leaves a receipt on the server.
+- `deploy.sh` runs with a terminal so `sudo` can ask for its password. deploy.sh deploys exactly the commit the preview showed, and kubo checks afterwards that the server is on it. An update that fails goes back by itself; kubo says so, or says that KUBO is closed when going back failed too. After a power cut, `kubo status` shows an update that stopped halfway, and `kubo deploy` puts it right. The deploy leaves a receipt on the server.
 
 ## Is every school up?
 
