@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,7 +21,7 @@ class KuboUpdateTest extends TestCase
         $this->root = sys_get_temp_dir().'/kubo-update-'.bin2hex(random_bytes(4));
         mkdir($this->root.'/github/tools/kubo', 0700, true);
         $this->run_('git', 'init', '-q', '-b', 'main', $this->root.'/github');
-        $this->release('1.0.0');
+        $this->release('1.0.0', github: true);
         $this->run_('git', 'clone', '-q', '--depth', '1', 'file://'.$this->root.'/github', $this->root.'/clone');
         symlink($this->root.'/clone/tools/kubo/kubo', $this->root.'/kubo');
     }
@@ -71,6 +72,43 @@ class KuboUpdateTest extends TestCase
     }
 
     #[Test]
+    public function a_copy_from_before_a_rewritten_history_moves_over(): void
+    {
+        $this->rewrite('1.1.0');
+
+        [$code, $out, $err] = $this->kubo('update');
+        $this->assertSame([0, ''], [$code, $err]);
+        $this->assertStringContainsString('now follows the new one', $out);
+        $this->assertStringContainsString('Updated kubo: 1.0.0 to 1.1.0.', $out);
+
+        $this->release('1.2.0');
+        $this->assertSame([0, "Updated kubo: 1.1.0 to 1.2.0.\n", ''], $this->kubo('update'));
+    }
+
+    #[Test]
+    #[TestWith(['change'])]
+    #[TestWith(['new file'])]
+    #[TestWith(['commit'])]
+    public function a_rewritten_history_never_takes_work_of_your_own(string $work): void
+    {
+        $clone = $this->root.'/clone';
+        $file = $clone.($work === 'new file' ? '/notes' : '/tools/kubo/kubo');
+        file_put_contents($file, "\n# mine\n", FILE_APPEND);
+        if ($work === 'commit') {
+            $this->run_('git', '-C', $clone, '-c', 'user.name=Me', '-c', 'user.email=me@example.org', 'commit', '-qam', 'mine');
+        }
+        $this->rewrite('1.1.0');
+
+        [$code, , $err] = $this->kubo('update');
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('history on GitHub was rewritten', $err);
+        $this->assertStringContainsString('never push from this copy', $err);
+        $this->assertStringContainsString('next: git -C ', $err);
+        $this->assertStringEndsWith("# mine\n", file_get_contents($file));
+        $this->assertSame("kubo 1.0.0\n", $this->kubo('version')[1]);
+    }
+
+    #[Test]
     public function another_branch_is_left_alone(): void
     {
         $this->run_('git', '-C', $this->root.'/clone', 'checkout', '-q', '-b', 'mine');
@@ -107,14 +145,22 @@ class KuboUpdateTest extends TestCase
     }
 
     /** A new version of kubo on the stand-in for GitHub. */
-    private function release(string $version): void
+    private function release(string $version, bool $github = false): void
     {
         $kubo = file_get_contents(__DIR__.'/../../tools/kubo/kubo');
         $file = $this->root.'/github/tools/kubo/kubo';
         file_put_contents($file, preg_replace('/^KUBO_VERSION=.*$/m', 'KUBO_VERSION="'.$version.'"', $kubo));
         chmod($file, 0755);
         $this->run_('git', '-C', $this->root.'/github', 'add', '.');
-        $this->run_('git', '-C', $this->root.'/github', '-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', $version);
+        $this->run_('git', '-C', $this->root.'/github', '-c', 'user.name='.($github ? 'GitHub' : 'Test'), '-c', 'user.email='.($github ? 'noreply@github.com' : 'test@example.org'), 'commit', '-qm', $version);
+    }
+
+    /** The history on the stand-in for GitHub starts anew, with nothing in common with the clone. */
+    private function rewrite(string $version): void
+    {
+        $this->run_('git', '-C', $this->root.'/github', 'checkout', '-q', '--orphan', 'new');
+        $this->release($version, github: true);
+        $this->run_('git', '-C', $this->root.'/github', 'branch', '-qM', 'main');
     }
 
     /** @return array{0: int, 1: string, 2: string} the exit code, stdout and stderr */
