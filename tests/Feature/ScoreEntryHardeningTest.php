@@ -306,6 +306,22 @@ class ScoreEntryHardeningTest extends TestCase
     }
 
     #[Test]
+    public function the_wizard_refuses_half_marks_instead_of_rounding_them(): void
+    {
+        $assessment = $this->wizardAssessment($this->test, 25);
+
+        $this->actingAs($this->headmaster)
+            ->from(route('reporting.assessment.scores', $assessment))
+            ->post(route('reporting.assessment.saveScores', $assessment), [
+                'scores' => [$this->pupil->id => '12.5'],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors(['validation' => 'Marks are whole numbers: 12.5 is not saved.']);
+
+        $this->assertSame(0, AssessmentScore::where('assessment_id', $assessment->id)->count());
+    }
+
+    #[Test]
     public function graded_subjects_hide_from_the_grid_until_asked_for_or_marked(): void
     {
         $pe = Subject::factory()->create(['name' => 'Physical Education', 'counts_toward_total' => false]);

@@ -83,17 +83,61 @@
         x-data="{
           // dirty: typed since the last autosave started. unsaved: not on the
           // server yet, which also covers an autosave that failed.
-          saving: false, savedAt: null, dirty: false, unsaved: false, problem: null, retry: null,
+          // wrong: a mark on the page that is not possible, in words.
+          saving: false, savedAt: null, dirty: false, unsaved: false, problem: null, wrong: null, retry: null,
           init() {
             // Warn before leaving the grid only while marks are not saved yet.
             window.addEventListener('beforeunload', (e) => {
               if (this.unsaved) { e.preventDefault(); e.returnValue = ''; }
             });
           },
+          mark: `input[type=number][name^='scores[']`,
+          // Why a cell cannot be a mark, or null. The browser hides what it cannot
+          // read as a number, so letters are recognised by badInput.
+          why(el) {
+            if (el.disabled || el.validity.valid) return null;
+            if (el.validity.rangeOverflow) return `${el.value} is over ${el.max}`;
+            return el.validity.badInput ? 'that is not a whole mark' : `${el.value} is not a whole mark`;
+          },
+          // Look at every mark again: colour the impossible ones and name the first.
+          check() {
+            const bad = [...this.$root.querySelectorAll(this.mark)].filter((el) => {
+              const wrong = this.why(el) !== null;
+              wrong ? el.setAttribute('aria-invalid', 'true') : el.removeAttribute('aria-invalid');
+              return wrong;
+            });
+            this.wrong = bad.length
+              ? `Not saved: ${bad[0].getAttribute('aria-label')}: ${this.why(bad[0])}${bad.length > 1 ? `, and ${bad.length - 1} more` : ''}.`
+              : null;
+          },
+          typed(e) {
+            const el = e.target;
+            // Another 'out of' for a column: its marks are judged by that from now on.
+            const column = /^max\[(\d+)\]$/.exec(el.name || '');
+            if (column && el.value && el.validity.valid) {
+              this.$root.querySelectorAll(`input[name^='scores[${column[1]}][']`).forEach((m) => { m.max = el.value; });
+            }
+            // A cell emptied here loses its mark on the server too. A cell that was
+            // blank all along says nothing: a colleague may have filled it since.
+            const cell = el.matches(this.mark) ? el : el.closest('td')?.querySelector(this.mark);
+            if (cell) cell.dataset.cleared = cell.value === '' && ! cell.validity.badInput ? 1 : '';
+            this.dirty = true; this.unsaved = true;
+            // After Alpine has switched an absent cell on or off.
+            this.$nextTick(() => this.check());
+          },
+          // What is sent, by the autosave and by Done: no impossible marks, and which cells were emptied.
+          fill(data) {
+            this.$root.querySelectorAll(this.mark).forEach((el) => {
+              if (el.disabled) return;
+              if (this.why(el) !== null) data.delete(el.name);
+              else if (el.dataset.cleared && el.value === '') data.append(el.name.replace('scores', 'cleared'), 1);
+            });
+          },
           async autosave() {
             if (! this.dirty || this.saving) return;
             clearTimeout(this.retry);
             this.dirty = false; this.saving = true;
+            const emptied = [...this.$root.querySelectorAll('input[data-cleared=\'1\']')];
             try {
               const res = await fetch(this.$root.action, {
                 method: 'POST', body: new FormData(this.$root),
@@ -103,12 +147,14 @@
               if (res.ok) {
                 const refused = (await res.json()).not_saved;
                 this.problem = refused.length ? `Not saved: ${refused.join('; ')}.` : null;
+                // Emptied once is enough: a colleague may fill the cell after this.
+                if (! refused.length) emptied.forEach((el) => { if (el.value === '') el.dataset.cleared = ''; });
                 this.savedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                if (! this.dirty && ! refused.length) this.unsaved = false;
+                if (! this.dirty && ! refused.length && ! this.wrong) this.unsaved = false;
               } else if (res.status === 401 || res.status === 419) {
                 this.problem = 'Not saved: you are signed out. Write down your last marks, then sign in again.';
               } else if (res.status === 422) {
-                this.problem = 'Nothing is saved: every mark must be a number from 0 to 100.';
+                this.problem = 'Nothing is saved: \'out of\' must be a whole number from 1 to 100.';
               } else {
                 this.problem = `Not saved: ${(await res.json()).message || 'KUBO refused these marks'}`;
               }
@@ -126,7 +172,7 @@
           // mark cells are filled, never the 'out of' fields.
           fillExample() {
             const pool = [92, 85, 78, 70, 66, 60, 55, 50, 45, 40, 35, 28, 63, 48, 73, 58, 22, 88];
-            this.$root.querySelectorAll(`input[type=number][name^='scores[']`).forEach((el, i) => {
+            this.$root.querySelectorAll(this.mark).forEach((el, i) => {
               if (el.disabled) return;
               const subject = el.name.slice(7, el.name.indexOf(']'));
               const typed = this.$root.querySelector(`input[name='max[${subject}]']`);
@@ -154,7 +200,7 @@
           },
         }"
         @keydown="nav($event)"
-        @input="dirty = true; unsaved = true" @input.debounce.2000ms="autosave()"
+        @input="typed($event)" @formdata="fill($event.formData)" @input.debounce.2000ms="autosave()"
         @submit="unsaved = false"
         {{-- A mouse wheel over a focused mark must not change it: blur so the page scrolls instead. --}}
         @wheel.passive="$event.target.matches('input[type=number]') && $event.target.blur()">
@@ -294,7 +340,7 @@
                           data-r="{{ $i }}" data-c="{{ $loop->index }}" @focus="$event.target.select()"
                           x-bind:disabled="absent" :class="absent && 'opacity-40 bg-gray-100'"
                           aria-label="{{ $st->first_name }} {{ $st->last_name }} — {{ $s->name }}"
-                          class="w-16 px-2 py-2.5 sm:py-1.5 text-center text-gray-900 border rounded-md scroll-mt-24 scroll-mb-24 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 {{ ! isset($columnMeta[$s->id]) ? 'border-dashed border-gray-400 bg-white/60' : 'border-gray-300' }}">
+                          class="w-16 px-2 py-2.5 sm:py-1.5 text-center text-gray-900 border rounded-md scroll-mt-24 scroll-mb-24 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 aria-invalid:border-red-700 aria-invalid:ring-1 aria-invalid:ring-red-700 aria-invalid:text-red-700 {{ ! isset($columnMeta[$s->id]) ? 'border-dashed border-gray-400 bg-white/60' : 'border-gray-300' }}">
                         <input type="hidden" name="absent[{{ $s->id }}][{{ $st->id }}]" :value="absent ? 1 : 0">
                         <button type="button" @click="absent = !absent; $dispatch('input')" title="Mark {{ $st->first_name }} absent for {{ $s->name }}"
                           :class="absent ? 'bg-gray-400 text-white' : 'text-gray-400 hover:bg-gray-100 ring-1 ring-gray-200'"
@@ -314,9 +360,10 @@
         <div class="h-20"></div>
         <div class="fixed inset-x-0 bottom-0 z-40 flex items-center justify-end gap-4 px-6 py-3 bg-white border-t border-gray-200">
           <span class="text-sm text-gray-500" aria-live="polite">
-            <span x-show="saving && ! problem">Saving&hellip;</span>
+            <span x-show="wrong" x-cloak x-text="wrong" class="font-semibold text-red-700"></span>
+            <span x-show="saving && ! problem && ! wrong">Saving&hellip;</span>
             <span x-show="problem" x-cloak x-text="problem" class="font-semibold text-red-700"></span>
-            <span x-show="! saving && ! problem && savedAt" x-cloak>Saved &check; <span x-text="savedAt"></span></span>
+            <span x-show="! saving && ! problem && ! wrong && savedAt" x-cloak>Saved &check; <span x-text="savedAt"></span></span>
           </span>
           <button type="submit" title="Marks save automatically as you type; Done checks for warnings and returns to the results."
             class="px-5 py-2.5 text-sm font-semibold text-white rounded-lg bg-indigo-600 hover:bg-indigo-700">Done</button>

@@ -235,6 +235,13 @@ class AssessmentController extends Controller
                         ->withErrors(['validation' => "Scores must be between 0 and {$assessment->max_score} (the maximum for this assessment)."]);
                 }
 
+                // The column holds whole numbers: MySQL would round 12.5 to 13 without a word.
+                if ($hasScore && ! $isAbsent && ! preg_match('/^\d+$/', trim((string) $score))) {
+                    return redirect()->back()
+                        ->withInput()
+                        ->withErrors(['validation' => "Marks are whole numbers: {$score} is not saved."]);
+                }
+
                 AssessmentScore::updateOrCreate(
                     ['assessment_id' => $assessment->id, 'user_id' => $studentId],
                     [
