@@ -37,7 +37,7 @@ jobs:
             from: ${{ github.event.pull_request.base.sha }}
           # The oldest version still in use. Move it up when every server is past it.
           - name: an older version
-            from: 6e70c4d
+            from: 654f21c
     services:
       mariadb:
         image: mariadb:10.11
