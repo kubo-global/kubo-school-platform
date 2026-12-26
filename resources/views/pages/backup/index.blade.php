@@ -1,4 +1,4 @@
-<x-page title="Backups">
+<x-page title="Backups and server">
   <div class="w-full px-4 py-8 sm:w-3/4 sm:px-0 mx-auto">
 
     {{-- The two copies: on the school's server, and away from the school --}}
@@ -48,6 +48,26 @@
     @elseif($contact)
     <p class="mb-8 text-sm text-gray-600">Who looks after the server: <span class="font-medium">{{ $contact }}</span></p>
     @endif
+
+    {{-- To read out over the phone when nobody can look from outside --}}
+    <section class="p-4 mb-8 bg-white border border-gray-200 rounded-lg" aria-labelledby="server">
+      <h2 id="server" class="text-sm font-semibold text-gray-900">The server</h2>
+      <p class="mt-1 text-sm text-gray-600">Something wrong with KUBO? Call {{ $contact ?: 'whoever looks after the server' }} and read this out, and the backups above. There are no names of pupils and no passwords in it.</p>
+      <dl class="mt-3 divide-y divide-gray-100">
+        @foreach($server as $line)
+        <div class="flex flex-wrap justify-between gap-x-4 py-2 text-sm">
+          <dt class="text-gray-600">{{ $line['label'] }}</dt>
+          <dd class="inline-flex items-center gap-2 {{ $line['wrong'] ? 'font-semibold text-gray-900' : 'text-gray-900' }}">
+            @if($line['wrong'])
+            <svg class="w-2 h-2 shrink-0 text-brand-gold" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
+            @endif
+            {{ $line['value'] }}
+          </dd>
+        </div>
+        @endforeach
+      </dl>
+      <p class="mt-2 text-sm text-gray-600">Is the date or time wrong? Say so: KUBO uses it for terms and attendance.</p>
+    </section>
 
     {{-- Download: a copy away from the school, in your hands --}}
     @if($managesBackups)

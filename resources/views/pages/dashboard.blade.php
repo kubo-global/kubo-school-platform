@@ -60,6 +60,13 @@
         <svg class="w-2 h-2 shrink-0 {{ $backupLate ? 'text-brand-gold' : 'text-green-500' }}" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
         {{ \App\Support\BackupStatus::summary() }}
       </a>
+      @if(\App\Support\ServerStatus::diskLow())
+      <a href="{{ route('backup.index') }}#server"
+        class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-white border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-800">
+        <svg class="w-2 h-2 shrink-0 text-brand-gold" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
+        The server is almost full
+      </a>
+      @endif
     @endif
     </div>
   </div>
