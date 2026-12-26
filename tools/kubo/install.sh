@@ -100,6 +100,18 @@ choose_bin() {
     [ -z "$d" ] || stop "there is another kubo at $d. Remove it first if you want this one. Nothing was changed."
 }
 
+# The history on GitHub was rewritten, so a clone from before cannot move forward on it.
+# (kubo update does the same.) Moves this one over when nothing in it can be yours: no change, no new file, and a last
+# commit that GitHub itself made, which only comes from there. Fails on anything else.
+follow_new_history() {   # <clone>, after a fetch
+    [ -z "$(git -C "$1" status --porcelain)" ] || return 1
+    case "$(git -C "$1" log -1 --format='%cn <%ce>')" in
+        "GitHub <noreply@github.com>"|"github-actions[bot] <"*) ;;
+        *) return 1 ;;
+    esac
+    git -C "$1" reset -q --keep FETCH_HEAD >/dev/null 2>&1
+}
+
 get_kubo() {
     if [ ! -e "$CLONE" ]; then
         say "Downloading kubo to $CLONE"
@@ -109,15 +121,20 @@ get_kubo() {
     fi
     [ "$(git -C "$CLONE" config remote.origin.url 2>/dev/null || true)" = "$REPO" ] \
         || stop "$CLONE exists, but is not a clone of $REPO. Move it away and run this again."
-    # Only ever forward: git itself refuses when that would touch a local change.
+    # Forward: git itself refuses when that would touch a local change.
     if [ "$(git -C "$CLONE" symbolic-ref -q --short HEAD || true)" != main ]; then
         say "Not updated: $CLONE is not on the branch main. Left as it is."
     elif ! git -C "$CLONE" fetch -q origin main; then
         say "Not updated: GitHub cannot be reached. The kubo you have still works."
-    elif ! git -C "$CLONE" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1; then
-        say "Not updated: $CLONE has local changes in the way. Left as it is."
-    else
+    elif git -C "$CLONE" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1; then
         say "kubo is up to date."
+    elif git -C "$CLONE" merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+        say "Not updated: $CLONE has local changes in the way. Left as it is."
+    elif follow_new_history "$CLONE"; then
+        say "KUBO's history on GitHub was rewritten. This copy now follows the new one, and kubo is up to date."
+    else
+        say "Not updated: KUBO's history on GitHub was rewritten, and $CLONE may hold work of your own."
+        say "Left as it is. Never push from it: it would bring the old history back."
     fi
 }
 

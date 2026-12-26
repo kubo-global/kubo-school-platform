@@ -119,6 +119,29 @@ class KuboInstallScriptTest extends TestCase
     }
 
     #[Test]
+    public function a_copy_from_before_a_rewritten_history_moves_over_unless_it_holds_your_work(): void
+    {
+        $github = ['-c', 'user.name=GitHub', '-c', 'user.email=noreply@github.com', 'commit', '-q', '--amend', '--reset-author'];
+        $this->git('github', ...$github, ...['-m', 'by GitHub']);
+        $this->install(...self::SCHOOL);
+        $this->git('github', 'checkout', '-q', '--orphan', 'new');
+        $this->release('second');
+        $this->git('github', 'branch', '-qM', 'main');
+
+        file_put_contents($this->home.'/.local/share/kubo/notes', 'mine');
+        [$code, $out] = $this->install();
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('may hold work of your own', $out);
+        $this->assertSame('first', $this->read('.local/share/kubo/notice'));
+
+        unlink($this->home.'/.local/share/kubo/notes');
+        [$code, $out] = $this->install();
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('now follows the new one', $out);
+        $this->assertSame('second', $this->read('.local/share/kubo/notice'));
+    }
+
+    #[Test]
     public function an_existing_school_list_only_gains_a_line(): void
     {
         mkdir($this->home.'/.config/kubo', 0700, true);

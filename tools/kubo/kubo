@@ -1117,7 +1117,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.30.2"
+KUBO_VERSION="0.30.3"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -3047,13 +3047,29 @@ version||false|no|the version of kubo'
 # kubo runs from a clone of the repo, the installer's or your own. Only ever forward on
 # main: git itself refuses when that would touch a change of your own.
 
+# The history on GitHub was rewritten, so a clone from before cannot move forward on it.
+# Moves this one over when nothing in it can be yours: no change, no new file, and a last
+# commit that GitHub itself made, which only comes from there. Fails on anything else.
+follow_new_history() {   # <clone>, after a fetch
+    [ -z "$(git -C "$1" status --porcelain)" ] || return 1
+    case "$(git -C "$1" log -1 --format='%cn <%ce>')" in
+        "GitHub <noreply@github.com>"|"github-actions[bot] <"*) ;;
+        *) return 1 ;;
+    esac
+    git -C "$1" reset -q --keep FETCH_HEAD >/dev/null 2>&1
+}
+
 cmd_update() {
     local dir new
     [ -z "${1:-}" ] || fail 2 "kubo update is for kubo on this computer. A school's server is updated with deploy." "kubo deploy $(shq "$1")"
     dir="$(git -C "$(kubo_dir)" rev-parse --show-toplevel 2>/dev/null)" || fail 1 "kubo is not in a git clone here ($(kubo_dir)), so it cannot update itself."
     [ "$(git -C "$dir" symbolic-ref -q --short HEAD)" = main ] || fail 1 "$dir is not on the branch main. Left as it is."
     GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q origin main 2>/dev/null || fail 4 "cannot reach GitHub. The kubo you have still works."
-    git -C "$dir" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1 || fail 1 "$dir has changes of your own in the way. Left as it is."
+    if ! git -C "$dir" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1; then
+        git -C "$dir" merge-base HEAD FETCH_HEAD >/dev/null 2>&1 && fail 1 "$dir has changes of your own in the way. Left as it is."
+        follow_new_history "$dir" || fail 1 "KUBO's history on GitHub was rewritten, and $dir may hold work of your own. Left as it is. Keep that work somewhere else first, and never push from this copy: it would bring the old history back." "git -C $(shq "$dir") status"
+        say "KUBO's history on GitHub was rewritten. This copy now follows the new one."
+    fi
     new="$(sed -n 's/^KUBO_VERSION="\(.*\)"$/\1/p' "$dir/tools/kubo/kubo")"
     if [ -n "$JSON" ]; then
         printf '{"command":"update","updated":%s,"from":%s,"to":%s}\n' \

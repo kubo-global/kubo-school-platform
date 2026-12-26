@@ -64,7 +64,7 @@ cp tools/kubo/examples/schools ~/.config/kubo/schools
 
 ### Update
 
-`kubo update` brings kubo on your own computer to the newest version, whether the installer put it there or you made the clone yourself. It only moves forward on `main`: another branch or a change of your own in the way is left as it is, and kubo says so. It never touches a school's server. That is `kubo deploy <school>`.
+`kubo update` brings kubo on your own computer to the newest version, whether the installer put it there or you made the clone yourself. It only moves forward on `main`: another branch or a change of your own in the way is left as it is, and kubo says so. When the history on GitHub was rewritten, a copy with nothing of your own in it moves over by itself, and so does the installer's copy when you run the install line again. It never touches a school's server. That is `kubo deploy <school>`.
 
 ### Completion
 
