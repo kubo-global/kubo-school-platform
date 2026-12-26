@@ -84,7 +84,7 @@ class PrepareReportsTest extends TestCase
         ]);
 
         // The saved feedback, read back from the DB and keyed by pupil (as the
-        // controller does), prints on the Swallow card.
+        // controller does), prints on the 'swallow' card.
         $saved = \App\Models\ReportRemark::where('enrollment_id', $topEnr->id)->where('term_id', $this->term->id)->firstOrFail();
         $remarks = collect([$top->id => ['conduct' => $saved->conduct, 'general' => $saved->general_remarks]]);
 

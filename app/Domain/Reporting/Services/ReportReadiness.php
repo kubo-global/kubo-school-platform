@@ -110,8 +110,8 @@ class ReportReadiness
             ->get()
             ->groupBy(fn ($a) => $a->subject_id.'-'.$a->assessment_type_id);
 
-        // What "normal" looks like differs per school (two tests + one exam at The
-        // Swallow, monthly tests elsewhere), so compare each subject against the
+        // What "normal" looks like differs per school (two tests + one exam in
+        // tests mode, monthly tests elsewhere), so compare each subject against the
         // class itself: the typical (modal) count of that type across subjects. A
         // subject with more than that carries a stray.
         $typical = $groups->groupBy(fn ($g) => $g->first()->assessment_type_id)

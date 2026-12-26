@@ -152,7 +152,7 @@ class TermResultController extends Controller
             'max.*' => 'nullable|integer|min:1|max:100',
         ]);
 
-        // Type: the period's fixed type (Swallow Test 1/2/Exam), else what the teacher
+        // Type: the period's fixed type (Test 1/2/Exam in tests mode), else what the teacher
         // chose in the form (public schools mark each month as a Test or an Exam).
         $typeName = $period['month']['type'] ?? ($request->input('type') === 'Exam' ? 'Exam' : 'Test');
         $type = $this->assessmentType($school, $typeName);
@@ -652,7 +652,7 @@ class TermResultController extends Controller
                 ->whereYear('date', $month['y'])->whereMonth('date', $month['m'])->first();
             $existingType = $existing ? optional(AssessmentType::find($existing->assessment_type_id))->name : null;
         }
-        // Type: existing marks win; else the period's fixed type (Swallow Test 1/2/Exam);
+        // Type: existing marks win; else the period's fixed type (Test 1/2/Exam in tests mode);
         // else what the teacher chose in the form (public schools pick Test/Exam per month).
         $typeName = $existingType
             ?? ($month['type'] ?? (in_array($request->input('type'), ['Test', 'Exam'], true) ? $request->input('type') : 'Test'));
@@ -675,7 +675,7 @@ class TermResultController extends Controller
         ];
     }
 
-    /** How this school splits a term in the scorebook: 'months' (public schools, default) or 'tests' (Swallow). */
+    /** How this school splits a term in the scorebook: 'months' (public schools, default) or 'tests'. */
     private function periodMode(): string
     {
         return School::first()?->config(\App\Models\SchoolConfig::SCOREBOOK_PERIOD_MODE, 'months') === 'tests' ? 'tests' : 'months';
@@ -684,7 +684,7 @@ class TermResultController extends Controller
     /**
      * Fail threshold, or null when fail-marking does not apply. Months mode
      * (public schools) scores every period out of 100, so the fixed mark of 40
-     * holds there. Tests-mode schools (The Swallow) use no colour coding at
+     * holds there. Tests-mode schools use no colour coding at
      * all: tests are /25, exams /75, and the school reads the sheets without
      * a fail threshold.
      */
@@ -695,7 +695,7 @@ class TermResultController extends Controller
 
     /**
      * The periods within a term. Public schools work per calendar month (each month
-     * is a Test or an Exam the teacher chooses). The Swallow works per term: Test 1,
+     * is a Test or an Exam the teacher chooses). Tests mode works per term: Test 1,
      * Test 2 and the Exam, each stored in its own month bucket (first, second, last
      * month) with a fixed type.
      */

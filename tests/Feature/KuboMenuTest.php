@@ -111,7 +111,7 @@ class KuboMenuTest extends TestCase
         $this->answer('Which PDF files for one?', "\r");
         $this->answer('For which class?', str_repeat(self::DOWN, 2)."\r");
         $this->answer('Which term', "Term 2\r");
-        $this->answer('Copied to this machine', '');
+        $this->past('Copied to this machine');
         $this->answer('What for one?', "\r");   // "leave" is ready on enter
         $this->closed();
 
@@ -159,7 +159,7 @@ class KuboMenuTest extends TestCase
         $this->answer('What for one?', str_repeat(self::DOWN, 7)."\r");
         $this->answer('The school one?', "\r");
         $this->answer('The structure of one?', "\r");
-        $this->answer('Saved: ', '');
+        $this->past('Saved: ');
         $this->answer('What for one?', "\r");
         $this->closed();
 
@@ -176,7 +176,7 @@ class KuboMenuTest extends TestCase
         $this->answer('Which school?', self::DOWN."\r");
         preg_match('/^MENU=\((.*?)^\)/ms', file_get_contents(__DIR__.'/../../tools/kubo/kubo'), $menu);
         $this->answer('What for two?', str_repeat(self::DOWN, preg_match_all('/^    "/m', $menu[1]) - 1)."\r");
-        $this->answer('may only look at two', '');
+        $this->past('may only look at two');
         $this->answer('What for two?', "\r");
         $this->assertStringContainsString('kubo may two all', $this->closed());
         $this->assertSame('', $this->ran());
@@ -215,6 +215,16 @@ class KuboMenuTest extends TestCase
             fwrite($this->pipes[0], $key);
         }
         $this->screen = '';
+    }
+
+    /**
+     * Waits for a message and forgets the screen up to it. The menu from before drew the
+     * same title as the one that comes after, and would get the next key too early.
+     */
+    private function past(string $message): void
+    {
+        $this->answer($message, '');
+        $this->screen = substr($this->screen, strpos($this->screen, $message) + strlen($message));
     }
 
     /** Waits until kubo is gone; what it left in the terminal. */
