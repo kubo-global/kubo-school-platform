@@ -33,6 +33,7 @@ class KuboCarefulTest extends TestCase
                 *IN-USE*) did in-use; cat "$HOME/in-use" 2>/dev/null ;;
                 *mysqldump*) did backup; [ ! -f "$HOME/no-backup" ] || exit 1; echo /home/kubo/kubo-backups/kubo-1.sql.gz ;;
                 *KUBO_STATUS*) ;;
+                *deploy.sh.new*) did new-script ;;
                 *'grep -q "^kubo:'*) ;;
                 *TARGET*|*UP-TO-DATE*) printf 'now: a\nTARGET abc1234 abc1234full\ndigest: d1\n' ;;
                 *'[ "$now" = "$1" ]'*) echo "OK: on abc1234" ;;
@@ -71,7 +72,7 @@ class KuboCarefulTest extends TestCase
     public static function big(): array
     {
         return [
-            'deploy' => [['deploy', 'one'], ['in-use', 'backup', 'deploy']],
+            'deploy' => [['deploy', 'one'], ['in-use', 'backup', 'new-script', 'deploy']],
             'structure' => [['structure', 'one', 'file.json'], ['in-use', 'backup', 'apply']],
             'rollover' => [['rollover', 'one', 'file.json'], ['in-use', 'backup', 'apply']],
             'import' => [['import', 'one', 'list.csv', 'Grade 1', 'A'], ['in-use', 'backup', 'apply', 'cleanup']],

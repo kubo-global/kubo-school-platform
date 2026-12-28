@@ -159,7 +159,9 @@ An update finishes or goes back:
 
 1. While KUBO is open, it downloads the new version and copies the PHP packages.
 2. KUBO closes and shows that it is being updated. The data is copied.
-3. The code, the packages and the database are updated, and KUBO opens.
+3. The code, the packages and the database are updated.
+4. People, places in a class, marks and points are counted again. If any are gone or changed,
+   the update counts as failed. Otherwise KUBO opens.
 
 | What happens | What you get |
 |---|---|
@@ -176,6 +178,10 @@ To go back without anyone there after a power cut, add this to the crontab of th
 It needs about as much free space as the `vendor` folder and one backup. This copy is only
 for the update itself and is removed afterwards, so still make a backup **before** updating.
 `kubo deploy` does that for you.
+
+From your own computer, `kubo deploy <school>` is the whole update. It checks the free space,
+makes the backup, puts the newest `deploy.sh` on the server first (an older one may not go back
+when an update fails), runs it, and opens the sign-in page to see that KUBO answers.
 
 ### Rehearsing an update
 
