@@ -1117,7 +1117,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.30.3"
+KUBO_VERSION="0.30.4"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1787,17 +1787,18 @@ menu_support() {
 # A school from the list, or something for every school or for kubo itself, then the
 # question again.
 choose_school() {
-    local n="${#names[@]}"
+    local n="${#names[@]}" new
+    new="$(newer)"
     while :; do
         pick "Which school?" "${names[@]}" "every school: up or not" "every school: usage, the last 4 weeks" \
-            "every school: the labs" "update kubo on this computer" "leave"
+            "every school: the labs" "update kubo on this computer${new:+: $new is ready}" "leave"
         case "$((PICK - n))" in
             0) run "" ping cmd_ping ;;
             1) run "" usage cmd_usage ;;
             2) run "" clients cmd_clients ;;
             3) run "kubo" update cmd_update
                # the kubo that is open now is still the old one
-               if grep -q '^Updated kubo' "$ANSWER"; then echo "Leave and open kubo again to use it." >>"$ANSWER"; fi ;;
+               if grep -q '^Updated kubo' "$ANSWER"; then new=""; echo "Leave and open kubo again to use it." >>"$ANSWER"; fi ;;
             4) exit 0 ;;
             *) school="${names[$PICK]}"; SCHOOL_AT=$PICK; return 0 ;;
         esac
@@ -2223,7 +2224,7 @@ cmd_ping() {
 # is. Telemetry only: never who uses it or what is on its screen. Its number belongs
 # to its place in the room, not to the hardware, so a swapped board or card keeps it.
 # A room file draws the lab (rooms/<school>.room next to kubo, or in
-# ~/.config/kubo/rooms); rooms/lakeside.room explains the format. Until the clients
+# ~/.config/kubo/rooms); rooms/theswallow.room explains the format. Until the clients
 # check in, --demo shows every screen with made-up clients.
 
 # The room file, drawn. part=room is the room file, part=data the clients' lines.
@@ -2697,7 +2698,7 @@ clients_open() {
     local nums
     case "$1" in ''|*[!A-Za-z0-9_.-]*) fail 2 "which school? (kubo list)" ;; esac
     SCHOOL="$1"
-    RFILE="$(room_file "$1")" || fail 1 "no room file for $1. Draw its lab in rooms/$1.room next to kubo, or in ~/.config/kubo/rooms/$1.room; rooms/lakeside.room shows how."
+    RFILE="$(room_file "$1")" || fail 1 "no room file for $1. Draw its lab in rooms/$1.room next to kubo, or in ~/.config/kubo/rooms/$1.room; rooms/theswallow.room shows how."
     nums="$(awk -v mode=numbers "$ROOM_AWK" part=room "$RFILE")"
     case "$nums" in ERR*) fail 1 "$RFILE ${nums#ERR }" ;; esac
     [ -n "$nums" ] || fail 1 "$RFILE has no clients."
@@ -3081,6 +3082,39 @@ cmd_update() {
     fi
 }
 
+# Is there a newer kubo? Looked up at most once a day and in the background, so no
+# command waits for it, also without internet: what it finds is said from the next
+# command on. The file holds the version on GitHub; its time is that of the look.
+KUBO_NEWEST="$HOME/.config/kubo/newest"
+
+news_look() {
+    local dir
+    [ -d "$HOME/.config/kubo" ] && [ -z "$(find "$KUBO_NEWEST" -mtime -1 2>/dev/null)" ] || return 0
+    dir="$(git -C "$(kubo_dir)" rev-parse --show-toplevel 2>/dev/null)" || return 0
+    [ "$(git -C "$dir" symbolic-ref -q --short HEAD)" = main ] || return 0
+    # Twice in the background: a `wait` further on must not wait for this one.
+    ( (
+        GIT_TERMINAL_PROMPT=0 git -C "$dir" -c http.lowSpeedLimit=500 -c http.lowSpeedTime=15 fetch -q origin main || exit 0
+        new="$(git -C "$dir" show FETCH_HEAD:tools/kubo/kubo | sed -n 's/^KUBO_VERSION="\([0-9.]*\)"$/\1/p')"
+        [ -n "$new" ] && echo "$new" >"$KUBO_NEWEST.$$" && mv "$KUBO_NEWEST.$$" "$KUBO_NEWEST"
+    ) </dev/null >/dev/null 2>&1 & )
+}
+
+# The version on GitHub when it is newer than this one, else nothing.
+newer() {
+    [ -f "$KUBO_NEWEST" ] || return 0
+    awk -v now="$KUBO_VERSION" 'NR == 1 && /^[0-9]+(\.[0-9]+)*$/ {
+        split($0, a, "."); split(now, b, ".")
+        for (i = 1; i <= 3; i++) if (a[i] + 0 != b[i] + 0) { if (a[i] + 0 > b[i] + 0) print; exit }
+    }' "$KUBO_NEWEST"
+}
+
+news_say() {
+    local new
+    new="$(newer)"
+    [ -z "$new" ] || printf '\nA newer kubo is ready (%s, you have %s). To get it: kubo update\n' "$new" "$KUBO_VERSION" >&2
+}
+
 # --- completion ------------------------------------------------------------------
 # The shell's part is small: it hands the words on the line to `kubo completion words`,
 # which prints what can come next, one per line. @files stands for the shell's own files.
@@ -3221,7 +3255,9 @@ case "$TURN" in ""|left|right|around) ;; *) fail 2 "--turn is left, right or aro
 # Before any command that reads the school list.
 case "${1:-}" in
     commands|update|completion|banner|-v|--version|version|-h|--help|help) ;;
-    *) lint_schools ;;
+    *) lint_schools
+       # The menu says it itself. An agent's one JSON answer stays as it is.
+       if [ -z "$JSON" ]; then news_look; [ -z "${1:-}" ] || trap news_say EXIT; fi ;;
 esac
 
 case "${1:-}" in
