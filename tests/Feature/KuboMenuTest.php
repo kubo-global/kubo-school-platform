@@ -97,7 +97,19 @@ class KuboMenuTest extends TestCase
 
         $this->assertGreaterThan(30, count($labels[1]));
         // a line that wraps would leave the last pick on the screen: 7 columns go to the bullet
-        $this->assertSame([], array_values(array_filter($labels[1], fn ($label) => strlen($label) > 72)));
+        // and 11 more to the name of the group, where a line has one
+        $width = fn ($label) => str_contains($label, '|') ? strlen(explode('|', $label)[1]) + 11 : strlen($label);
+        $this->assertSame([], array_values(array_filter($labels[1], fn ($label) => $width($label) > 72)));
+    }
+
+    #[Test]
+    public function the_lines_stand_in_groups_each_named_once(): void
+    {
+        $this->open();
+        $this->answer('Which school?', "\r");
+        $this->answer('leave', '');
+        preg_match_all('/│  (\w[\w ]*?) +[›○]/u', $this->plain($this->screen), $groups);
+        $this->assertSame(['Look', 'Every day', 'Set up', 'Server'], $groups[1]);
     }
 
     #[Test]
@@ -115,7 +127,7 @@ class KuboMenuTest extends TestCase
     {
         $this->open();
         $this->answer('Which school?', "\r");
-        $this->answer('What for one?', str_repeat(self::DOWN, 3)."\r");
+        $this->answer('What for one?', str_repeat(self::DOWN, 4)."\r");
         $this->answer('Which PDF files for one?', '');
         $this->assertStringContainsString('Nursery 1 - Class 1', $this->screen, 'the overview is on the screen');
         $this->assertStringNotContainsString('To make them as PDF files', $this->screen);
@@ -134,10 +146,10 @@ class KuboMenuTest extends TestCase
     {
         $this->open();
         $this->answer('Which school?', self::DOWN."\r");
-        $this->answer('What for two?', str_repeat(self::DOWN, 4)."\r");
-        $this->answer('Pupils of two?', "\r");
+        $this->answer('What for two?', str_repeat(self::DOWN, 3)."\r");
+        $this->answer('People of two?', "\r");
         $this->answer("The pupil's id", "\r");
-        $this->answer('Pupils of two?', "k\r");    // up from the first is the last: back
+        $this->answer('People of two?', "k\r");    // up from the first is the last: back
         $this->answer('What for two?', 'q');
         $this->closed();
 
@@ -154,7 +166,7 @@ class KuboMenuTest extends TestCase
         $this->answer('Which school?', self::DOWN."\r");
         $this->answer('back to the schools', '');
         $this->assertMatchesRegularExpression('/What for two\?\s+← back/', $this->plain($this->screen));
-        $this->answer('What for two?', str_repeat(self::DOWN, 6)."\r");
+        $this->answer('What for two?', str_repeat(self::DOWN, 7)."\r");
         $this->answer('Settings of two?', self::DOWN.self::DOWN."\r");
         $this->answer('The photo of two?', $back);
         $this->answer('Settings of two?', "\r");     // still on the photo
@@ -174,13 +186,13 @@ class KuboMenuTest extends TestCase
     {
         $this->open();
         $this->answer('Which school?', "\r");
-        $this->answer('What for one?', str_repeat(self::DOWN, 7)."\r");
+        $this->answer('What for one?', str_repeat(self::DOWN, 6)."\r");
         $this->answer('The school one?', "\r");
         $this->answer('The structure of one?', self::DOWN."\r");
         $this->answer('The changed file', "\r");
         $this->answer('The structure of one?', "\033");
         $this->answer('The school one?', "\033");
-        $this->answer('What for one?', str_repeat('k', 4)."\r");
+        $this->answer('What for one?', str_repeat('k', 2)."\r");
         $this->answer('Which PDF files for one?', self::DOWN."\r");
         $this->answer('For which class?', "\033");
         $this->answer('Which PDF files for one?', "\r");     // still on the term cards
@@ -198,11 +210,11 @@ class KuboMenuTest extends TestCase
     {
         $this->open();
         $this->answer('Which school?', "\r");
-        $this->answer('What for one?', str_repeat(self::DOWN, 4)."\r");
-        $this->answer('Pupils of one?', "\r");
+        $this->answer('What for one?', str_repeat(self::DOWN, 3)."\r");
+        $this->answer('People of one?', "\r");
         $this->answer("The pupil's id", "Sam Example\r");
         $this->answer('And this pupil?', "k\r");
-        $this->answer('Pupils of one?', 'q');
+        $this->answer('People of one?', 'q');
         $after = $this->closed();
 
         $this->assertStringContainsString('pupil /srv/kubo Sam\ Example', $this->ran());
@@ -215,7 +227,7 @@ class KuboMenuTest extends TestCase
     {
         $this->open();
         $this->answer('Which school?', "\r");
-        $this->answer('What for one?', str_repeat(self::DOWN, 7)."\r");
+        $this->answer('What for one?', str_repeat(self::DOWN, 6)."\r");
         $this->answer('The school one?', "\r");
         $this->answer('The structure of one?', "\r");
         $this->past('Saved: ');
@@ -239,6 +251,20 @@ class KuboMenuTest extends TestCase
         $this->answer('What for two?', "\r");
         $this->assertStringContainsString('kubo may two all', $this->closed());
         $this->assertSame('', $this->ran());
+    }
+
+    #[Test]
+    public function backups_is_one_line_that_makes_one_or_shows_them(): void
+    {
+        $this->open();
+        $this->answer('Which school?', "\r");
+        $this->answer('What for one?', str_repeat(self::DOWN, 9)."\r");
+        $this->answer('Backups of one?', '');
+        $this->assertMatchesRegularExpression('/make one now.*see the ones on the server/s', $this->plain($this->screen));
+        $this->answer('Backups of one?', self::DOWN."\r");
+        $this->past('Backups on one');
+        $this->answer('What for one?', 'q');
+        $this->closed();
     }
 
     private function open(): void

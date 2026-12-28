@@ -1150,7 +1150,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.31.0"
+KUBO_VERSION="0.31.1"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots
@@ -1454,9 +1454,12 @@ draw() {
 
 # pick <title> <option>...: the number of the one chosen, in PICK. An option "back" or
 # "back to ..." is what esc and the left arrow choose; the title then says there is one.
+# PICK_GROUPS, set just before, names the group of each option, for this pick only.
+PICK_GROUPS=()
 pick() {
     local title="$1"; shift
-    local n=$# i=$PICK_AT first=1 back=-1 b=0 o
+    local n=$# i=$PICK_AT first=1 back=-1 b=0 o groups above label
+    groups=(${PICK_GROUPS[@]+"${PICK_GROUPS[@]}"}); PICK_GROUPS=()
     for o in "$@"; do case "$o" in back|"back to "*) back=$b ;; esac; b=$((b + 1)); done
     [ "$back" -lt 0 ] || title="$title   ${C_GREY}← back${C_OFF}"
     PICK_AT=0
@@ -1467,10 +1470,16 @@ pick() {
         [ "$first" -eq 1 ] || printf '\033[%dA' "$((n + 1))"
         printf '%s◆%s  %s\n' "$C_BLUE" "$C_OFF" "$title"
         local k=0 opt
+        above=""; label=""
         for opt in "$@"; do
+            if [ "${#groups[@]}" -gt 0 ]; then
+                label="${groups[$k]:-}"
+                if [ "$label" = "$above" ]; then label=""; else above="$label"; fi
+                printf -v label '%-11s' "$label"
+            fi
             # yellow is the action colour: only the option enter would choose
-            if [ "$k" -eq "$i" ]; then printf '%s│%s  %s› ●%s %s\033[K\n' "$C_DIM" "$C_OFF" "$C_YEL" "$C_OFF" "$opt"
-            else printf '%s│%s    %s○ %s%s\033[K\n' "$C_DIM" "$C_OFF" "$C_GREY" "$opt" "$C_OFF"; fi
+            if [ "$k" -eq "$i" ]; then printf '%s│%s  %s%s%s› ●%s %s\033[K\n' "$C_DIM" "$C_OFF" "$C_BLUE" "$label" "$C_OFF$C_YEL" "$C_OFF" "$opt"
+            else printf '%s│%s  %s%s%s  ○ %s%s\033[K\n' "$C_DIM" "$C_OFF" "$C_BLUE" "$label" "$C_OFF$C_GREY" "$opt" "$C_OFF"; fi
             k=$((k + 1))
         done
         if [ "$first" -eq 1 ]; then BELOW=$((BELOW + n + 1)); first=0; fi
@@ -1512,25 +1521,25 @@ cmd_banner() {
 # key away (r). Leaving gives the terminal back as it was, with every answer of
 # the visit printed into it to scroll back to and copy. `kubo banner` always
 # plays the banner, in the terminal itself.
-# What the menu offers for a school: <what>|<label>. An act ending in + opens a
+# What the menu offers for a school: <what>|<group>|<label>, the lines of a group
+# together: its name stands before the first of them. An act ending in + opens a
 # list of its own, so this one stays short enough for a small window. A new command
 # belongs here, in one of the menu_ functions, or in the test's list of commands
 # that have no place in a menu.
 MENU=(
-    "status|status: version, settings, counts"
-    "readiness|readiness: what the school still lacks"
-    "usage|usage: marks and registers, the last 4 weeks"
-    "reports+|reports: term cards, term sheets and report books as PDF files"
-    "pupils+|pupils: a pupil's class, class lists, class teachers, the new year"
-    "clients|clients: the lab, client by client"
-    "settings+|settings: see and change them, the photo, the crest"
-    "school+|school: its structure, staff, roles, curriculum"
-    "backups|backups: the dumps on the server"
-    "backup|backup: a dump, copied here"
-    "deploy|deploy: preview, ask, back up, deploy"
-    "support+|support: a sign-in link, or remove the support account"
-    "wifi|wifi: the name and password of the Wi-Fi the server makes"
-    "ssh|ssh: a shell on the server"
+    "status|Look|status: version, settings, counts"
+    "usage|Look|usage: marks and registers, the last 4 weeks"
+    "readiness|Look|readiness: what the school still lacks"
+    "people+|Every day|people: pupils, class lists, teachers, staff, the new year"
+    "reports+|Every day|reports: term cards, term sheets, report books as PDF"
+    "clients|Every day|computers: the lab as a map, and each computer in it"
+    "school+|Set up|school: its structure, roles, curriculum"
+    "settings+|Set up|settings: see and change them, the photo, the crest"
+    "deploy|Server|deploy: bring KUBO there to the newest version"
+    "backups+|Server|backups: make one now, or see the ones on the server"
+    "support+|Server|support: a sign-in link, or remove the support account"
+    "wifi|Server|wifi: its name and password"
+    "ssh|Server|ssh: a shell on the server"
 )
 
 folded() {   # the one line the banner folds into
@@ -1713,10 +1722,11 @@ menu_reports() {
     run "$1" "reports $kind $class${term:+ $term}" cmd_reports "$1" "$kind" "$class" "$term"
 }
 
-menu_pupils() {
+menu_people() {
     local pupil file grade=""
-    sub "Pupils of $1?" "pupil|a pupil: see the class, move, left the school, back again" \
+    sub "People of $1?" "pupil|a pupil: see the class, move, left the school, back again" \
         "import|class lists: load pupils from files" "teachers|class teachers: set them from a list" \
+        "staff|staff: the accounts and their roles" \
         "rollover|the new school year: its classes, and where the pupils go" || return 1
     case "$ACT" in
         pupil)
@@ -1742,6 +1752,7 @@ menu_pupils() {
         teachers)
             ask_path "The list: grade, class, first name, last name per line" || return 2
             run "$1" teachers cmd_teachers "$1" "$LINE" ;;
+        staff) menu_file "$1" staff "The staff" || return 2 ;;
         rollover) menu_file "$1" rollover "The new school year" || return 2 ;;
     esac
 }
@@ -1776,14 +1787,13 @@ menu_settings() {
 menu_school() {
     local key
     sub "The school $1?" "structure|structure: grades, subjects, classes, terms, timetable" \
-        "staff|staff: the accounts and their roles" "roles|roles: what each role may do" \
+        "roles|roles: what each role may do" \
         "curriculum|curriculum: see and install the bundled ones" \
         "mapping|mapping: which Kolibri content teaches which skill" "search|search Kolibri content" \
         "open|write down something not known yet" "confirm|something written down is settled" \
         "setup|set up a fresh install from a school file" || return 1
     case "$ACT" in
         structure) menu_file "$1" structure "The structure" || return 2 ;;
-        staff) menu_file "$1" staff "The staff" || return 2 ;;
         roles) menu_file "$1" roles "The roles" || return 2 ;;
         mapping) menu_file "$1" mapping "The content mapping" || return 2 ;;
         search)
@@ -1810,6 +1820,11 @@ menu_school() {
             ask_path "The school file" || return 2
             run "$1" setup cmd_setup "$1" "$LINE" ;;
     esac
+}
+
+menu_backups() {
+    sub "Backups of $1?" "backup|make one now, copied to this computer" "backups|see the ones on the server" || return 1
+    run "$1" "$ACT" "cmd_$ACT" "$1"
 }
 
 menu_support() {
@@ -1853,7 +1868,8 @@ cmd_menu() {
     choose_school
     while :; do
         PICK_AT=$at
-        pick "What for $school?" "${MENU[@]#*|}" "back to the schools" "leave"
+        PICK_GROUPS=("${MENU[@]#*|}"); PICK_GROUPS=("${PICK_GROUPS[@]%%|*}")
+        pick "What for $school?" "${MENU[@]##*|}" "back to the schools" "leave"
         [ "$PICK" -le "$n" ] || return 0
         if [ "$PICK" -eq "$n" ]; then PICK_AT=$SCHOOL_AT; choose_school; at=0; continue; fi
         at=$PICK   # where "back" comes back to
