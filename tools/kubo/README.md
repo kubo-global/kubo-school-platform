@@ -66,6 +66,8 @@ cp tools/kubo/examples/schools ~/.config/kubo/schools
 
 `kubo update` brings kubo on your own computer to the newest version, whether the installer put it there or you made the clone yourself. It only moves forward on `main`: another branch or a change of your own in the way is left as it is, and kubo says so. When the history on GitHub was rewritten, a copy with nothing of your own in it moves over by itself, and so does the installer's copy when you run the install line again. It never touches a school's server. That is `kubo deploy <school>`.
 
+You do not have to remember it. Once a day kubo looks on GitHub, in the background, whether there is a newer version. When there is, each command ends with a line that says so, and so does the update choice in the menu. It never updates by itself, and with `--json` it says nothing.
+
 ### Completion
 
 Tab completes commands, the schools in your list, and what comes after them. Add the line for your shell, after `compinit` in zsh, and open a new terminal:
@@ -263,7 +265,7 @@ Each action previews first: which clients get it now and which when they next ch
 
 ### The room files
 
-kubo draws each lab from a room file: `rooms/<school>.room` next to kubo, or `~/.config/kubo/rooms/<school>.room`, which comes first. Three examples are in `rooms/`, and `rooms/lakeside.room` explains the format. A room is drawn as seen from the back, one line per row of tables, the front row first: a client's number per seat, `P` for a projector standing on a table, `.` for a seat's width of floor and `,` for half of one. A blank line is a walkway; lines without one between them are tables standing against each other. `name`, `door` (its wall and where on it, such as `back middle`) and `projector ceiling` complete it. A line kubo cannot read is named with its number.
+kubo draws each lab from a room file: `rooms/<school>.room` next to kubo, or `~/.config/kubo/rooms/<school>.room`, which comes first. The labs of Albreda, Bakoteh and The Swallow come with kubo, and `rooms/theswallow.room` explains the format. A room is drawn as seen from the back, one line per row of tables, the front row first: a client's number per seat, `P` for a projector standing on a table, `.` for a seat's width of floor and `,` for half of one. A blank line is a walkway; lines without one between them are tables standing against each other. `name`, `door` (its wall and where on it, such as `back middle`) and `projector ceiling` complete it. A line kubo cannot read is named with its number.
 
 ### Until the clients check in
 

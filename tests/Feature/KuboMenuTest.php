@@ -101,6 +101,16 @@ class KuboMenuTest extends TestCase
     }
 
     #[Test]
+    public function a_newer_kubo_is_named_at_the_update_choice(): void
+    {
+        @mkdir($this->home.'/.config/kubo', 0700, true);
+        file_put_contents($this->home.'/.config/kubo/newest', "99.0.0\n");
+        $this->open();
+        $this->answer('Which school?', '');
+        $this->assertStringContainsString('update kubo on this computer: 99.0.0 is ready', $this->screen);
+    }
+
+    #[Test]
     public function reports_shows_the_classes_and_makes_the_files_of_the_one_you_pick(): void
     {
         $this->open();

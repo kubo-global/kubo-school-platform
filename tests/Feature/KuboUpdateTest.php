@@ -144,6 +144,65 @@ class KuboUpdateTest extends TestCase
         $this->assertSame("kubo 1.0.0\n", $this->kubo('version')[1]);
     }
 
+    #[Test]
+    public function it_says_that_a_newer_version_is_ready_until_you_have_it(): void
+    {
+        mkdir($this->root.'/.config/kubo', 0700, true);
+        file_put_contents($this->root.'/.config/kubo/schools', "one kubo@one.example /srv/kubo\n");
+        $this->release('1.10.0');
+
+        // The first command looks, and does not wait for the answer.
+        $this->assertSame('', $this->kubo('list')[2]);
+        $this->assertSame('1.10.0', $this->newest());
+
+        [$code, $out, $err] = $this->kubo('list');
+        $this->assertSame(0, $code);
+        $this->assertStringNotContainsString('newer', $out);
+        $this->assertSame("\nA newer kubo is ready (1.10.0, you have 1.0.0). To get it: kubo update\n", $err);
+        $this->assertSame(2, $this->kubo('nonsense')[0], 'the exit code stays');
+        $this->assertSame('', $this->kubo('list', '--json')[2]);
+        $this->assertStringNotContainsString('newer', implode('', $this->kubo('completion', 'words', 'st')));
+
+        $this->kubo('update');
+        $this->assertSame('', $this->kubo('list')[2]);
+    }
+
+    #[Test]
+    public function it_looks_once_a_day_and_never_minds_being_offline(): void
+    {
+        mkdir($this->root.'/.config/kubo', 0700, true);
+        file_put_contents($this->root.'/.config/kubo/schools', "one kubo@one.example /srv/kubo\n");
+        rename($this->root.'/github', $this->root.'/gone');
+        $this->assertSame([0, ''], [$this->kubo('list')[0], $this->kubo('list')[2]]);
+        $this->assertFileDoesNotExist($this->root.'/.config/kubo/newest');
+
+        rename($this->root.'/gone', $this->root.'/github');
+        $this->kubo('list');
+        $this->assertSame('1.0.0', $this->newest());
+        $this->release('1.1.0');
+        $this->kubo('list');
+        usleep(500_000);
+        $this->assertSame('1.0.0', $this->newest(), 'it looked today already');
+
+        touch($this->root.'/.config/kubo/newest', time() - 90_000);
+        $this->kubo('list');
+        $this->assertSame('1.1.0', $this->newest('1.1.0'));
+    }
+
+    /** The version kubo found on GitHub: it looks in the background, so this waits for it. */
+    private function newest(string $until = ''): string
+    {
+        for ($i = 0; $i < 100; $i++) {
+            $found = trim((string) @file_get_contents($this->root.'/.config/kubo/newest'));
+            if ($found !== '' && ($until === '' || $found === $until)) {
+                break;
+            }
+            usleep(50_000);
+        }
+
+        return $found;
+    }
+
     /** A new version of kubo on the stand-in for GitHub. */
     private function release(string $version, bool $github = false): void
     {
