@@ -44,6 +44,7 @@ class DeployScriptTest extends TestCase
         file_put_contents($this->dir.'/app/vendor/autoload.php', 'old');
         file_put_contents($this->dir.'/app/.env', "DB_CONNECTION=mysql\nDB_DATABASE=\"kubo\"\nDB_USERNAME=kubo\nDB_PASSWORD='secret'\n");
         file_put_contents($this->dir.'/database', "marks\n");
+        file_put_contents($this->dir.'/counts', "people\t12\nplaces in a class\t10\nmarks\t300\npoints in all marks\t15000\n");
 
         $this->standIn('sudo', 'exit 0');
         $this->standIn('systemctl', 'exit 0');
@@ -52,7 +53,7 @@ class DeployScriptTest extends TestCase
             case "$2" in
                 down) touch storage/framework/down ;;
                 up) rm -f storage/framework/down ;;
-                migrate) echo half-a-table >>"$T/database"; may migrate ;;
+                migrate) echo half-a-table >>"$T/database"; [ ! -f "$T/counts.new" ] || mv "$T/counts.new" "$T/counts"; may migrate ;;
                 config:cache) may caches ;;
             esac
             SH);
@@ -60,7 +61,7 @@ class DeployScriptTest extends TestCase
         // Asked for its tables it lists them; told to drop them it does; else it takes in the copy.
         $this->standIn('mysql', <<<'SH'
             may mysql
-            case "$*" in *information_schema*) echo "drop table x;"; exit ;; *"select 1"*) exit ;; esac
+            case "$*" in *information_schema*) echo "drop table x;"; exit ;; *"select 1"*) exit ;; *"count(*)"*) cat "$T/counts"; exit ;; esac
             in="$(cat)"
             case "$in" in *"drop table"*) : >"$T/database" ;; *) printf '%s\n' "$in" | grep -v '^--' >>"$T/database" ;; esac
             SH);
@@ -69,6 +70,32 @@ class DeployScriptTest extends TestCase
     protected function tearDown(): void
     {
         exec('rm -rf '.escapeshellarg($this->dir));
+    }
+
+    #[Test]
+    public function an_update_that_loses_or_changes_marks_goes_back(): void
+    {
+        $before = file_get_contents($this->dir.'/counts');
+        foreach (['marks: 300 before the update, 299 after' => ["marks\t300", "marks\t299"],
+            'people: 12 before the update, 11 after' => ["people\t12", "people\t11"],
+            'points in all marks: 15000 before the update, 14990 after' => ["\t15000", "\t14990"]] as $says => [$from, $to]) {
+            file_put_contents($this->dir.'/counts', $before);
+            file_put_contents($this->dir.'/counts.new', str_replace($from, $to, $before));
+            [$code, $out] = $this->deploy();
+            $this->assertSame(1, $code, $out);
+            $this->assertStringContainsString($says, $out);
+            $this->assertStringContainsString('KUBO is as it was before the update', $out);
+            $this->assertState($this->old, 'old', "marks\n", open: true);
+        }
+    }
+
+    #[Test]
+    public function an_update_that_only_adds_goes_live_and_says_the_marks_are_there(): void
+    {
+        file_put_contents($this->dir.'/counts.new', str_replace(["people\t12", "\t15000"], ["people\t13", "\t15001"], file_get_contents($this->dir.'/counts')));
+        [$code, $out] = $this->deploy();
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('13 people, 300 marks, all there', $out);
     }
 
     #[Test]
@@ -183,6 +210,56 @@ class DeployScriptTest extends TestCase
         $this->assertState($this->old, 'old', "marks\n", open: true);
     }
 
+    #[Test]
+    public function kubo_deploy_brings_its_own_update_script_and_ends_in_plain_words(): void
+    {
+        // The school still has a script that knows nothing of going back.
+        file_put_contents($this->dir.'/app/deploy.sh', "#!/bin/bash\necho the old script\n");
+        $this->aBackupWorks();
+        $this->standIn('curl', 'may curl; printf 200');
+
+        $out = $this->kubo('deploy', '--yes');
+        $this->assertStringNotContainsString('the old script', $out);
+        $this->assertStringContainsString('300 marks, all there', $out);
+        $this->assertStringContainsString('The sign-in page opens. KUBO at one is up to date and ready to use.', $out);
+        $this->assertState($this->new, 'new', "marks\nhalf-a-table\n", open: true);
+        $this->assertSame('', $this->sh('git status --porcelain', 'app'));
+    }
+
+    #[Test]
+    public function kubo_deploy_says_so_when_it_cannot_see_the_sign_in_page(): void
+    {
+        $this->aBackupWorks();
+        $this->standIn('curl', 'printf 502');
+
+        $out = $this->kubo('deploy', '--yes');
+        $this->assertStringContainsString('could not see its sign-in page', $out);
+        $this->assertStringNotContainsString('ready to use', $out);
+    }
+
+    #[Test]
+    public function a_script_left_by_an_earlier_try_is_no_change_of_the_school(): void
+    {
+        file_put_contents($this->dir.'/origin/deploy.sh', "\n# newer\n", FILE_APPEND);
+        $this->sh('git commit -qam newer', 'origin');
+        file_put_contents($this->dir.'/app/deploy.sh', "\n# theirs\n", FILE_APPEND);
+        $this->assertStringContainsString('Local changes on the server', $this->kubo('deploy'));
+
+        copy($this->dir.'/origin/deploy.sh', $this->dir.'/app/deploy.sh');
+        $this->assertStringNotContainsString('Local changes on the server', $this->kubo('deploy'));
+    }
+
+    #[Test]
+    public function a_full_disk_stops_an_update_but_not_going_back(): void
+    {
+        $this->standIn('df', 'printf "Filesystem 1M Used Available\\n/dev/x 30000 29000 900 97%% /\\n"');
+        $this->assertStringContainsString('The server has 900 MB free', $this->kubo('deploy'));
+
+        mkdir($this->dir.'/app/storage/app/deploy', 0700, true);
+        file_put_contents($this->dir.'/app/storage/app/deploy/from', $this->old);
+        $this->assertStringContainsString('stopped halfway', $this->kubo('deploy'));
+    }
+
     private function assertState(string $commit, string $packages, string $data, bool $open): void
     {
         $this->assertSame($commit, $this->sh('git rev-parse HEAD', 'app'));
@@ -200,17 +277,24 @@ class DeployScriptTest extends TestCase
         return [$code, implode("\n", $out)];
     }
 
-    /** What `kubo <command>` says of this checkout, with nobody there to say yes. */
-    private function kubo(string $command): string
+    /** What `kubo <command>` says of this checkout, with nobody there to say yes unless --yes does. */
+    private function kubo(string $command, string $flags = ''): string
     {
-        $this->standIn('ssh', 'case "$*" in *" true") exit 0 ;; esac; while [ $# -gt 0 ] && [ "$1" != bash ]; do shift; done; eval "$@"');
+        $this->standIn('ssh', 'case "$*" in *" true") exit 0 ;; *"./deploy.sh"*) eval "${!#}"; exit ;; esac; while [ $# -gt 0 ] && [ "$1" != bash ]; do shift; done; eval "$@"');
         file_put_contents($this->dir.'/schools', 'one kubo@one.example '.$this->dir."/app\n");
         @mkdir($this->dir.'/.config/kubo', 0700, true);
         file_put_contents($this->dir.'/.config/kubo/may', "one all\n");
         exec($this->env().'HOME='.escapeshellarg($this->dir).' KUBO_SCHOOLS='.escapeshellarg($this->dir.'/schools').' bash '
-            .escapeshellarg(realpath(__DIR__.'/../../tools/kubo/kubo')).' '.$command.' one </dev/null 2>&1', $out);
+            .escapeshellarg(realpath(__DIR__.'/../../tools/kubo/kubo')).' '.$command.' one '.$flags.' </dev/null 2>&1', $out);
 
         return implode("\n", $out);
+    }
+
+    /** kubo makes a backup first, and trusts none that is nearly empty. */
+    private function aBackupWorks(): void
+    {
+        $this->standIn('mysqldump', 'cat "$T/database"; echo "-- $(head -c 4000 /dev/urandom | base64 -w0)"; echo "-- Dump completed"');
+        $this->standIn('scp', 'while [ $# -gt 2 ]; do shift; done; cp "${1#*:}" "$2"');
     }
 
     private function makeFail(string $what, string $how = 'exit 1'): void

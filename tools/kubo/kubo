@@ -657,7 +657,12 @@ half=""
 if half; then
     half=$(cat storage/app/deploy/from storage/app/deploy/done 2>/dev/null)
     echo; echo "The last update stopped halfway and KUBO is closed. deploy.sh first puts back what was there before."
-elif [ "$now" = "$new" ]; then echo "UP-TO-DATE"; exit 0; fi
+elif [ "$now" = "$new" ]; then echo "UP-TO-DATE"; exit 0
+else
+    # Not when it stopped halfway: going back has to work on a full disk too.
+    free=$(df -Pm . | awk "NR==2 {print \$4}")
+    [ "$free" -ge 2048 ] || { echo "The server has $free MB free, and an update needs 2048 MB." >&2; exit 1; }
+fi
 echo
 n=$(git rev-list --count --no-merges HEAD..origin/main)
 echo "Changes ($n commit$([ "$n" = 1 ] || echo s)):"
@@ -671,6 +676,10 @@ else
     echo "No new migrations."
 fi
 dirty=$(git status --porcelain --untracked-files=no)
+# The update script itself, already put there by an earlier try: not a change of theirs.
+if [ "$(git hash-object deploy.sh 2>/dev/null)" = "$(git rev-parse origin/main:deploy.sh)" ]; then
+    dirty=$(printf "%s\n" "$dirty" | grep -v "^.. deploy\.sh$")
+fi
 if [ -n "$dirty" ]; then
     echo
     echo "Local changes on the server (deploy.sh discards them):"
@@ -681,6 +690,21 @@ fi
 echo "server: $(hostname)"
 echo "digest: $(printf "kubo-deploy\n%s\n%s\n%s\n%s\n" "$(hostname)" "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$dirty${half:+ half $half}" | sha256sum | cut -d" " -f1)"
 echo "TARGET $new $(git rev-parse origin/main)"
+'
+
+# The school's own update script can be an old one, which does not go back when an
+# update fails. So the one that comes with the update goes first. Not with git: a
+# power cut can have left its lock, which deploy.sh clears.
+SCRIPT_FIRST='
+git show "$1:deploy.sh" >deploy.sh.new && chmod 755 deploy.sh.new && bash -n deploy.sh.new && mv deploy.sh.new deploy.sh || { rm -f deploy.sh.new; exit 1; }
+'
+
+# Does the sign-in page open, asked on the server itself, by its own web address.
+ANSWERS_SCRIPT='
+url=$(grep "^APP_URL=" .env | tail -1 | cut -d= -f2- | tr -d "\"" | tr -d "'"'"'"); url=${url%/}
+host=${url#*://}; host=${host%%/*}; host=${host%%:*}
+code=$(curl -ksL -m 30 -o /dev/null -w "%{http_code}" --resolve "$host:80:127.0.0.1" --resolve "$host:443:127.0.0.1" "$url/login" 2>/dev/null)
+[ "$code" = 200 ] && echo "The sign-in page opens."
 '
 
 cmd_deploy() {
@@ -708,6 +732,7 @@ cmd_deploy() {
     fi
 
     backup
+    remote "$SCRIPT_FIRST" "$full" || die "could not put the new update script on the server; KUBO there was not updated."
     head_ "Running deploy.sh"
     local rc=0
     # With a terminal, so sudo can ask for the password to reload php-fpm.
@@ -734,7 +759,15 @@ echo "version: $(git log -1 --format="%h %cs %s")"
 $(remote 'php artisan list --raw 2>/dev/null | grep -q "^kubo:deployed " || exit 0
 php artisan kubo:deployed "$1" "$2" --digest="$3" --by="$4" ${5:+--approval="$5"}' "$now" "$new" "$digest" "$(by)" "$APPROVAL")"
     say "$out"
-    result "$out" "$(done_fields)\"version\":\"$new\","
+    local page
+    if page="$(remote "$ANSWERS_SCRIPT")"; then
+        page="$page KUBO at $SCHOOL is up to date and ready to use."
+    else
+        page="KUBO at $SCHOOL is up to date, but kubo could not see its sign-in page. Open it in a browser to be sure."
+    fi
+    say ""; say "$page"
+    result "$out
+$page" "$(done_fields)\"version\":\"$new\","
 }
 
 # --- settings ------------------------------------------------------------------
@@ -1117,7 +1150,7 @@ cmd_rollover() { school_file rollover "The rollover" "Move ${1:-} on to the new 
 
 # --- the banner and the menu (only `kubo` without arguments, in a terminal) ----
 
-KUBO_VERSION="0.30.4"
+KUBO_VERSION="0.31.0"
 BRAILLE="⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿ ⡀ ⡁ ⡂ ⡃ ⡄ ⡅ ⡆ ⡇ ⡈ ⡉ ⡊ ⡋ ⡌ ⡍ ⡎ ⡏ ⡐ ⡑ ⡒ ⡓ ⡔ ⡕ ⡖ ⡗ ⡘ ⡙ ⡚ ⡛ ⡜ ⡝ ⡞ ⡟ ⡠ ⡡ ⡢ ⡣ ⡤ ⡥ ⡦ ⡧ ⡨ ⡩ ⡪ ⡫ ⡬ ⡭ ⡮ ⡯ ⡰ ⡱ ⡲ ⡳ ⡴ ⡵ ⡶ ⡷ ⡸ ⡹ ⡺ ⡻ ⡼ ⡽ ⡾ ⡿ ⢀ ⢁ ⢂ ⢃ ⢄ ⢅ ⢆ ⢇ ⢈ ⢉ ⢊ ⢋ ⢌ ⢍ ⢎ ⢏ ⢐ ⢑ ⢒ ⢓ ⢔ ⢕ ⢖ ⢗ ⢘ ⢙ ⢚ ⢛ ⢜ ⢝ ⢞ ⢟ ⢠ ⢡ ⢢ ⢣ ⢤ ⢥ ⢦ ⢧ ⢨ ⢩ ⢪ ⢫ ⢬ ⢭ ⢮ ⢯ ⢰ ⢱ ⢲ ⢳ ⢴ ⢵ ⢶ ⢷ ⢸ ⢹ ⢺ ⢻ ⢼ ⢽ ⢾ ⢿ ⣀ ⣁ ⣂ ⣃ ⣄ ⣅ ⣆ ⣇ ⣈ ⣉ ⣊ ⣋ ⣌ ⣍ ⣎ ⣏ ⣐ ⣑ ⣒ ⣓ ⣔ ⣕ ⣖ ⣗ ⣘ ⣙ ⣚ ⣛ ⣜ ⣝ ⣞ ⣟ ⣠ ⣡ ⣢ ⣣ ⣤ ⣥ ⣦ ⣧ ⣨ ⣩ ⣪ ⣫ ⣬ ⣭ ⣮ ⣯ ⣰ ⣱ ⣲ ⣳ ⣴ ⣵ ⣶ ⣷ ⣸ ⣹ ⣺ ⣻ ⣼ ⣽ ⣾ ⣿"
 
 # All frames of the banner, rendered by awk into braille: a field of dim dots

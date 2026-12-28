@@ -24,6 +24,9 @@
 # because a half updated KUBO can damage marks. After a power cut KUBO is closed
 # as well, and the next run first goes back. Exit code 3: KUBO is still closed.
 #
+# Pupils and marks are counted before and after the switch, while KUBO is closed.
+# An update that loses or changes any of them counts as failed, so it goes back.
+#
 # It prints one line per step: what changed and how long it took. What the
 # commands themselves print goes to storage/logs/deploy.log, and the end of it
 # is shown when a step fails.
@@ -111,9 +114,29 @@ prepare() {
 safety_copy() {
     db mysqldump --single-transaction --routines --comments | gzip >"$SAFE/before.sql.gz" || return
     gunzip -c "$SAFE/before.sql.gz" | tail -n 1 | grep -q '^-- Dump completed' || { echo "the copy of the data is not complete"; return 1; }
+    counts >"$SAFE/counts.before" || return
     sync   # on the disk before anything changes: the power can go
     git rev-parse HEAD >"$SAFE/from.new" && mv "$SAFE/from.new" "$SAFE/from" && sync || return
     NOTE="$(du -h "$SAFE/before.sql.gz" | cut -f1) of data"
+}
+
+# What an update must keep, one line each: a name and a number. KUBO is closed, so
+# no one can save anything in between.
+counts() {
+    db mysql -N -B -e "select 'people', count(*) from users
+        union all select 'places in a class', count(*) from enrollments
+        union all select 'marks', count(*) from assessment_scores
+        union all select 'points in all marks', coalesce(round(sum(score)), 0) from assessment_scores"
+}
+
+data_check() {
+    counts >"$SAFE/counts.after" || return
+    # More rows are fine. The points may differ by one, for how a sum is rounded.
+    paste "$SAFE/counts.before" "$SAFE/counts.after" | awk -F'\t' '
+        $2 !~ /^[0-9]+$/ || $4 !~ /^[0-9]+$/ { print $1 ": could not be counted"; bad = 1; next }
+        $1 ~ /^points/ ? ($4 - $2 > 1 || $2 - $4 > 1) : $4 < $2 { print $1 ": " $2 " before the update, " $4 " after"; bad = 1 }
+        END { exit (bad || NR != 4) }' || { echo "This update would damage the data of the school."; return 1; }
+    NOTE="$(awk -F'\t' '{ n[$1] = $2 } END { print n["people"] " people, " n["marks"] " marks, all there" }' "$SAFE/counts.after")"
 }
 
 code() {
@@ -295,6 +318,7 @@ main() {
     step "Code" code
     step "PHP packages" packages
     step "Database" database
+    step "Data check" data_check
     step "Caches" caches
     sync
     mv "$SAFE/from" "$SAFE/done"   # from here on there is no way back, and no need for one
