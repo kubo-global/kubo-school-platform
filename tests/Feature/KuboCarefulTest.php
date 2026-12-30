@@ -122,6 +122,44 @@ class KuboCarefulTest extends TestCase
         $this->assertSame(['in-use', 'backup', 'cleanup'], $this->ran());
     }
 
+    /** As on a school's server: APP_URL is localhost, which sends you on to a name the server itself cannot look up. */
+    #[Test]
+    public function the_sign_in_page_is_found_where_the_server_sends_you(): void
+    {
+        file_put_contents($this->home.'/server.php', <<<'PHP'
+            <?php
+            if (str_starts_with($_SERVER['HTTP_HOST'], 'localhost')) {
+                header('Location: http://school.invalid:'.$_SERVER['SERVER_PORT'].$_SERVER['REQUEST_URI'], true, 301);
+            } else {
+                http_response_code($_SERVER['REQUEST_URI'] === '/login' && ! is_file(__DIR__.'/closed') ? 200 : 503);
+            }
+            PHP);
+        $free = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) substr(strrchr(stream_socket_get_name($free, false), ':'), 1);
+        fclose($free);
+        $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:{$port}", $this->home.'/server.php'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        try {
+            for ($i = 0; $i < 100 && ! ($up = @fsockopen('127.0.0.1', $port)); $i++) {
+                usleep(50000);
+            }
+            $this->assertNotFalse($up);
+            fclose($up);
+
+            preg_match("/^ANSWERS_SCRIPT='.*?^'$/ms", file_get_contents(__DIR__.'/../../tools/kubo/kubo'), $script);
+            file_put_contents($this->home.'/answers.sh', $script[0]."\ncd \"\$(dirname \"\$0\")\" && printf '%s' \"\$ANSWERS_SCRIPT\" | bash -s\n");
+            foreach (["http://localhost:{$port}", "\"http://school.invalid:{$port}/\""] as $url) {
+                file_put_contents($this->home.'/.env', "APP_URL={$url}\n");
+                $this->assertSame('The sign-in page opens.', exec('bash '.escapeshellarg($this->home.'/answers.sh')), $url);
+            }
+
+            touch($this->home.'/closed');
+            $this->assertSame('', exec('bash '.escapeshellarg($this->home.'/answers.sh')), 'a page that says KUBO is closed is not the sign-in page');
+        } finally {
+            proc_terminate($server, 9);
+            proc_close($server);
+        }
+    }
+
     #[Test]
     public function it_says_when_the_school_is_at_work(): void
     {
